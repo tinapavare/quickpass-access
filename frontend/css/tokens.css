@@ -1,0 +1,117 @@
+/* ==========================================================================
+   QuickPass Access — Design System Tokens (v1.0)
+   Alineado con Ziruma Cloud Consulting | Estándar WCAG 2.1 AA/AAA
+   ========================================================================== */
+
+:root {
+  /* 1. PALETA DE MARCA (ADN Ziruma: Navy + Azul Cobalto + Cian) */
+  --qp-brand-navy: #0b1f3a;        /* Header Staff, banner PDF, co-branding */
+  --qp-brand-navy-hover: #132d52;
+
+  --qp-primary: #1d4ed8;           /* CTA principal, pestaña activa, estado registrado */
+  --qp-primary-hover: #1e40af;
+  --qp-primary-active: #1e3a8a;
+  --qp-primary-soft: #eff6ff;      /* Fondo pill 'registrado' */
+  --qp-primary-border: #bfdbfe;
+
+  --qp-accent-cyan: #06b6d4;       /* Marco escáner QR y acentos sobre Navy */
+  --qp-accent-cyan-text: #0e7490;  /* Texto cian accesible sobre blanco (5.36:1) */
+  --qp-accent-cyan-soft: #ecfeff;
+
+  /* 2. NEUTROS Y SUPERFICIES (Escala Slate compartida con Ziruma) */
+  --qp-bg-canvas: #f8fafc;         /* Fondo general (bajo deslumbramiento) */
+  --qp-bg-surface: #ffffff;        /* Tarjetas, modales y fondo obligatorio del QR */
+  --qp-bg-subtle: #f1f5f9;         /* Headers de tabla, inputs inactivos */
+
+  --qp-border: #e2e8f0;
+  --qp-border-strong: #cbd5e1;
+  --qp-border-focus: #2563eb;
+
+  --qp-text-primary: #0f172a;      /* Títulos, nombres, KPIs (17.06:1) */
+  --qp-text-secondary: #475569;    /* Subtítulos, labels, correos (7.58:1) */
+  --qp-text-muted: #64748b;        /* Metadatos secundarios */
+  --qp-text-inverse: #ffffff;      /* Texto sobre Navy, Primary o alertas fuertes */
+
+  /* 3. ESTADOS SEMÁNTICOS (Exclusivos para Validación en Puerta y Badges) */
+  /* Éxito: 200 OK / ingresado */
+  --qp-success: #047857;           /* Botón / banner pantalla completa (5.48:1) */
+  --qp-success-bright: #10b981;    /* Ícono / barra de progreso */
+  --qp-success-soft: #ecfdf5;      /* Fondo badge 'ingresado' */
+  --qp-success-border: #a7f3d0;
+  --qp-success-text: #065f46;      /* Texto sobre soft (7.29:1) */
+
+  /* Peligro: 409 Conflict (Duplicado, Sesión incorrecta, Anulado) */
+  --qp-danger: #dc2626;            /* Banner rechazo pantalla completa (4.83:1) */
+  --qp-danger-hover: #b91c1c;
+  --qp-danger-soft: #fef2f2;       /* Fondo badge 'anulado' */
+  --qp-danger-border: #fecaca;
+  --qp-danger-text: #991b1b;       /* Texto sobre soft (7.60:1) */
+
+  /* Advertencia: 404 No encontrado / Cámara / Aviso (Puente Ámbar Ziruma) */
+  --qp-warning: #b45309;           /* Banner advertencia (5.02:1) */
+  --qp-warning-accent: #f59e0b;    /* Acento ámbar sobre Navy (7.69:1) */
+  --qp-warning-soft: #fffbeb;
+  --qp-warning-border: #fde68a;
+  --qp-warning-text: #92400e;      /* Texto sobre soft (6.84:1) */
+
+  /* 4. TIPOGRAFÍA */
+  --qp-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --qp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --qp-text-xs: 0.75rem;           /* 12px - badges, etiquetas de barra inferior */
+  --qp-text-sm: 0.875rem;          /* 14px - tablas, texto secundario */
+  --qp-text-base: 1rem;            /* 16px - cuerpo e inputs (evita zoom automático en iOS) */
+  --qp-text-lg: 1.125rem;          /* 18px - títulos de tarjeta */
+  --qp-text-xl: 1.375rem;          /* 22px - encabezados de vista */
+  --qp-text-2xl: 1.75rem;          /* 28px - cifras KPI y alertas en puerta */
+
+  /* 5. ESPACIADO, RADIOS Y ERGONOMÍA TÁCTIL (Grilla base 4px) */
+  --qp-space-1: 0.25rem;           /* 4px */
+  --qp-space-2: 0.5rem;            /* 8px */
+  --qp-space-3: 0.75rem;           /* 12px */
+  --qp-space-4: 1rem;              /* 16px */
+  --qp-space-5: 1.25rem;           /* 20px */
+  --qp-space-6: 1.5rem;            /* 24px */
+  --qp-space-8: 2rem;              /* 32px */
+
+  --qp-touch-min: 2.75rem;         /* 44px - altura mínima accesible */
+  --qp-touch-primary: 3rem;        /* 48px - botones principales en puerta */
+  --qp-nav-bottom-height: 4.25rem; /* 68px - barra fija inferior móvil */
+
+  --qp-radius-sm: 0.5rem;          /* 8px - inputs, botones secundarios */
+  --qp-radius-md: 0.75rem;         /* 12px - botones principales, alertas */
+  --qp-radius-lg: 1rem;            /* 16px - tarjetas y contenedor QR */
+  --qp-radius-full: 9999px;        /* Pills de estado */
+
+  /* 6. ELEVACIÓN, TRANSICIONES Y CAPAS (Z-INDEX) */
+  --qp-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --qp-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.07);
+  --qp-shadow-md: 0 8px 24px rgba(11, 31, 58, 0.12);
+  --qp-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.28);
+
+  --qp-transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+  --qp-transition-base: 240ms cubic-bezier(0.2, 0, 0, 1);
+
+  --qp-z-header: 20;
+  --qp-z-bottom-nav: 30;
+  --qp-z-scanner-feedback: 40;
+  --qp-z-modal: 50;
+}
+
+/* Clases utilitarias de ergonomía y consistencia */
+.qp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.qp-ticket-code {
+  font-family: var(--qp-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.qp-qr-frame {
+  background-color: var(--qp-bg-surface);
+  padding: var(--qp-space-4);
+  border-radius: var(--qp-radius-lg);
+  border: 1px solid var(--qp-border);
+  box-shadow: var(--qp-shadow-sm);
+}

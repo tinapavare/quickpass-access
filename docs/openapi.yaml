@@ -1,0 +1,690 @@
+openapi: 3.0.3
+info:
+  title: QuickPass Access API
+  version: 2.0.0
+  description: >
+    Contrato oficial REST de QuickPass Access (MVP por Sesiones).
+    Diseñado para operar 100% Serverless en AWS Free Tier (API Gateway + Cognito + Lambda Python 3.12 + DynamoDB).
+    Todas las marcas de tiempo se almacenan y transmiten en UTC ISO-8601 (RN-08);
+    la conversión a zona horaria local, renderizado de códigos QR, Informe PDF y Exportación CSV se ejecutan en el cliente.
+  contact:
+    name: Equipo de Ingeniería Cloud - Grupo 5
+
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+    description: Amazon API Gateway REST API
+    variables:
+      apiId:
+        default: xxxxxxxxxx
+      region:
+        default: us-east-1
+      stage:
+        default: prod
+
+tags:
+  - name: Tickets
+    description: Emisión, consulta móvil, validación atómica en puerta y anulación de pases por sesión.
+  - name: Reports
+    description: Aforo en tiempo real por sesión y consolidado acumulado del curso (insumo directo para PDF y CSV en cliente).
+
+components:
+  securitySchemes:
+    CognitoJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT emitido por Amazon Cognito User Pool (exclusivo para Staff / Organizadores).
+
+  schemas:
+    TicketStatus:
+      type: string
+      enum:
+        - registrado
+        - ingresado
+        - anulado
+      description: Estado estricto del pase (RN-01). ingresado y anulado son terminales.
+
+    RegisterTicketRequest:
+      type: object
+      required:
+        - course_id
+        - session_id
+        - attendee_id
+        - attendee_name
+      properties:
+        course_id:
+          type: string
+          minLength: 2
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_-]+$'
+          example: CURSO-MANICURA-DIC
+        session_id:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: Identificador de la sesión o jornada (usar S01 para eventos de un solo día).
+          example: S01
+        attendee_id:
+          type: string
+          minLength: 3
+          maxLength: 120
+          description: Correo electrónico o número de documento. El backend lo normaliza en minúsculas y sin espacios (RN-05).
+          example: laura.martinez@ejemplo.com
+        attendee_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Laura Martínez
+
+    ValidateTicketRequest:
+      type: object
+      required:
+        - course_id
+        - session_id
+      properties:
+        course_id:
+          type: string
+          description: Curso o evento activo seleccionado por el operador en puerta.
+          example: CURSO-MANICURA-DIC
+        session_id:
+          type: string
+          description: Sesión activa del día seleccionada por el operador (RN-04).
+          example: S01
+
+    Ticket:
+      type: object
+      required:
+        - ticket_id
+        - course_id
+        - session_id
+        - attendee_id
+        - attendee_name
+        - status
+        - created_at
+      properties:
+        ticket_id:
+          type: string
+          example: QP-9F4A-8C12
+        course_id:
+          type: string
+          example: CURSO-MANICURA-DIC
+        session_id:
+          type: string
+          example: S01
+        attendee_id:
+          type: string
+          example: laura.martinez@ejemplo.com
+        attendee_name:
+          type: string
+          example: Laura Martínez
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        created_at:
+          type: string
+          format: date-time
+          description: Fecha y hora de creación en UTC ISO-8601.
+          example: '2026-12-18T14:00:00Z'
+        checked_in_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fecha y hora de validación en puerta en UTC ISO-8601.
+          example: '2026-12-19T14:04:12Z'
+        operator_id:
+          type: string
+          nullable: true
+          description: Identificador del operador extraído del claim del JWT de Cognito.
+          example: staff-operador-01
+
+    PublicTicket:
+      type: object
+      description: Vista pública mínima del pase para el navegador móvil del asistente (principio de minimización de datos).
+      required:
+        - ticket_id
+        - course_id
+        - session_id
+        - attendee_name
+        - status
+        - created_at
+      properties:
+        ticket_id:
+          type: string
+          example: QP-9F4A-8C12
+        course_id:
+          type: string
+          example: CURSO-MANICURA-DIC
+        session_id:
+          type: string
+          example: S01
+        attendee_name:
+          type: string
+          example: Laura Martínez
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-12-18T14:00:00Z'
+        checked_in_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+
+    SessionMetrics:
+      type: object
+      required:
+        - session_id
+        - registered
+        - checked_in
+        - cancelled
+        - total_active
+        - attendance_rate_pct
+      properties:
+        session_id:
+          type: string
+          example: S01
+        registered:
+          type: integer
+          description: Total de pases actualmente en estado registrado (pendientes de ingreso).
+          example: 1
+        checked_in:
+          type: integer
+          description: Total de pases validados como ingresado.
+          example: 19
+        cancelled:
+          type: integer
+          description: Total de pases en estado anulado.
+          example: 0
+        total_active:
+          type: integer
+          description: Total de pases activos esperados (registered + checked_in).
+          example: 20
+        attendance_rate_pct:
+          type: number
+          format: float
+          description: Porcentaje de asistencia sobre pases activos (checked_in / total_active * 100).
+          example: 95.0
+
+    SessionSummaryResponse:
+      type: object
+      required:
+        - course_id
+        - session_id
+        - mode
+        - generated_at
+        - summary
+        - tickets
+      properties:
+        course_id:
+          type: string
+          example: CURSO-MANICURA-DIC
+        session_id:
+          type: string
+          example: S01
+        mode:
+          type: string
+          enum:
+            - session_detail
+          example: session_detail
+        generated_at:
+          type: string
+          format: date-time
+          example: '2026-12-19T15:30:00Z'
+        summary:
+          $ref: '#/components/schemas/SessionMetrics'
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+
+    AttendeeProgress:
+      type: object
+      required:
+        - attendee_id
+        - attendee_name
+        - sessions_attended
+        - total_sessions
+        - attendance_rate_pct
+        - sessions_detail
+      properties:
+        attendee_id:
+          type: string
+          example: laura.martinez@ejemplo.com
+        attendee_name:
+          type: string
+          example: Laura Martínez
+        sessions_attended:
+          type: integer
+          example: 3
+        total_sessions:
+          type: integer
+          example: 3
+        attendance_rate_pct:
+          type: number
+          format: float
+          example: 100.0
+        sessions_detail:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TicketStatus'
+          example:
+            S01: ingresado
+            S02: ingresado
+            S03: ingresado
+
+    CourseConsolidatedSummaryResponse:
+      type: object
+      required:
+        - course_id
+        - mode
+        - generated_at
+        - global_summary
+        - by_session
+        - by_attendee
+      properties:
+        course_id:
+          type: string
+          example: CURSO-MANICURA-DIC
+        mode:
+          type: string
+          enum:
+            - course_consolidated
+          example: course_consolidated
+        generated_at:
+          type: string
+          format: date-time
+          example: '2026-12-21T18:00:00Z'
+        global_summary:
+          type: object
+          required:
+            - total_sessions
+            - total_active_enrollments
+            - total_checked_in
+            - total_cancelled
+            - attendance_rate_pct
+          properties:
+            total_sessions:
+              type: integer
+              example: 3
+            total_active_enrollments:
+              type: integer
+              example: 59
+            total_checked_in:
+              type: integer
+              example: 53
+            total_cancelled:
+              type: integer
+              example: 1
+            attendance_rate_pct:
+              type: number
+              format: float
+              example: 89.8
+        by_session:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionMetrics'
+        by_attendee:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendeeProgress'
+
+    ErrorResponse:
+      type: object
+      required:
+        - error_code
+        - message
+      properties:
+        error_code:
+          type: string
+          example: TICKET_NOT_FOUND
+        message:
+          type: string
+          example: No se encontró un pase con el ticket_id especificado.
+
+    ConflictErrorResponse:
+      type: object
+      required:
+        - error_code
+        - message
+      properties:
+        error_code:
+          type: string
+          enum:
+            - ALREADY_USED
+            - WRONG_SESSION
+            - TICKET_CANCELLED
+            - ALREADY_CANCELLED
+            - DUPLICATE_ENROLLMENT
+        message:
+          type: string
+        ticket_status:
+          $ref: '#/components/schemas/TicketStatus'
+          nullable: true
+        ticket_course_id:
+          type: string
+          nullable: true
+        ticket_session_id:
+          type: string
+          nullable: true
+        checked_in_at:
+          type: string
+          format: date-time
+          nullable: true
+        existing_ticket_id:
+          type: string
+          nullable: true
+
+paths:
+  /tickets:
+    post:
+      tags:
+        - Tickets
+      summary: Registrar asistente en un curso y sesión (RF-01, RN-05, RN-06)
+      operationId: registerTicket
+      description: >
+        Crea un pase único en estado registrado mediante la Lambda qp-register-ticket.
+        Normaliza attendee_id y verifica en el GSI course-session-index que el asistente
+        no tenga ya un pase activo (registrado o ingresado) en el mismo (course_id, session_id).
+      security:
+        - CognitoJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterTicketRequest'
+      responses:
+        '201':
+          description: Pase creado exitosamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          description: Payload inválido o campos obligatorios faltantes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: INVALID_PAYLOAD
+                message: Los campos course_id, session_id, attendee_id y attendee_name son obligatorios.
+        '401':
+          description: Token JWT ausente, inválido o expirado.
+        '409':
+          description: El asistente ya cuenta con un pase activo en esa misma sesión (RN-06).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictErrorResponse'
+              example:
+                error_code: DUPLICATE_ENROLLMENT
+                message: El asistente laura.martinez@ejemplo.com ya tiene un pase activo en CURSO-MANICURA-DIC / S01.
+                ticket_status: registrado
+                existing_ticket_id: QP-9F4A-8C12
+
+  /tickets/{ticket_id}:
+    get:
+      tags:
+        - Tickets
+      summary: Consultar pase digital móvil (RF-02, RN-03)
+      operationId: getTicket
+      description: >
+        Único endpoint público (protegido con throttling en API Gateway).
+        Ejecuta GetItem directo en DynamoDB O(1) vía qp-get-ticket.
+      security: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: QP-9F4A-8C12
+      responses:
+        '200':
+          description: Datos públicos y estado actual del pase.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicTicket'
+        '404':
+          description: Pase no encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Límite de tráfico (throttling) excedido en API Gateway.
+
+  /tickets/{ticket_id}/validate:
+    post:
+      tags:
+        - Tickets
+      summary: Validar ingreso atómico contextual en puerta (RF-03, RF-05, RN-02, RN-04)
+      operationId: validateTicket
+      description: >
+        Ejecuta UpdateItem condicional atómico en DynamoDB vía qp-validate-ticket verificando
+        simultáneamente status = registrado, course_id y session_id.
+        Impide dobles ingresos incluso bajo escaneos concurrentes en el mismo milisegundo.
+      security:
+        - CognitoJWT: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: QP-9F4A-8C12
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateTicketRequest'
+      responses:
+        '200':
+          description: Acceso permitido. Estado actualizado atómicamente a ingresado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          description: Faltan course_id o session_id activos en el cuerpo de la petición.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Token JWT inválido o expirado.
+        '404':
+          description: El ticket_id no existe en el sistema (alerta amarilla en puerta).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Acceso denegado por duplicado, sesión incorrecta o pase anulado (alerta roja en puerta).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictErrorResponse'
+              examples:
+                already_used:
+                  summary: Pase ya ingresado (Duplicado / Concurrencia)
+                  value:
+                    error_code: ALREADY_USED
+                    message: Este pase ya fue ingresado anteriormente.
+                    ticket_status: ingresado
+                    ticket_course_id: CURSO-MANICURA-DIC
+                    ticket_session_id: S01
+                    checked_in_at: '2026-12-19T14:04:12Z'
+                wrong_session:
+                  summary: Pase válido pero corresponde a otra sesión (RN-04)
+                  value:
+                    error_code: WRONG_SESSION
+                    message: El pase pertenece a CURSO-MANICURA-DIC / S01, no a la sesión activa S02.
+                    ticket_status: registrado
+                    ticket_course_id: CURSO-MANICURA-DIC
+                    ticket_session_id: S01
+                    checked_in_at: null
+                cancelled:
+                  summary: Pase anulado por el organizador
+                  value:
+                    error_code: TICKET_CANCELLED
+                    message: Este pase se encuentra anulado y no tiene acceso permitido.
+                    ticket_status: anulado
+                    ticket_course_id: CURSO-MANICURA-DIC
+                    ticket_session_id: S01
+                    checked_in_at: null
+
+  /tickets/{ticket_id}/cancel:
+    patch:
+      tags:
+        - Tickets
+      summary: Anular pase registrado (RF-04, RN-01)
+      operationId: cancelTicket
+      description: >
+        Cambia atómicamente el estado de un pase de registrado a anulado vía qp-cancel-ticket.
+        Rechaza con 409 Conflict si el pase ya fue ingresado o anulado previamente.
+      security:
+        - CognitoJWT: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: QP-9F4A-8C12
+      responses:
+        '200':
+          description: Pase anulado exitosamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          description: Token JWT inválido o expirado.
+        '404':
+          description: Pase no encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No se puede anular un pase que ya se encuentra en estado terminal (ingresado o anulado).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictErrorResponse'
+              example:
+                error_code: ALREADY_USED
+                message: No se puede anular un pase que ya registró ingreso.
+                ticket_status: ingresado
+                checked_in_at: '2026-12-19T14:04:12Z'
+
+  /courses/{course_id}/summary:
+    get:
+      tags:
+        - Reports
+      summary: Consultar aforo por sesión o consolidado del curso (RF-06, RF-07, RF-10)
+      operationId: getCourseSummary
+      description: >
+        Consulta el GSI course-session-index mediante qp-course-summary.
+        Si se envía session_id, retorna las métricas y listado detallado de esa sesión.
+        Si se omite session_id, retorna el consolidado global, por sesión y por estudiante.
+        Esta misma respuesta JSON alimenta en el cliente el buscador, el Informe PDF y la Exportación CSV.
+      security:
+        - CognitoJWT: []
+      parameters:
+        - name: course_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: CURSO-MANICURA-DIC
+        - name: session_id
+          in: query
+          required: false
+          description: Si se especifica, filtra el reporte a una sesión puntual (ej. S01). Si se omite, consolida todo el curso.
+          schema:
+            type: string
+          example: S01
+      responses:
+        '200':
+          description: Reporte de sesión o consolidado completo del curso.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SessionSummaryResponse'
+                  - $ref: '#/components/schemas/CourseConsolidatedSummaryResponse'
+              examples:
+                session_detail:
+                  summary: Vista de una sesión específica (?session_id=S01)
+                  value:
+                    course_id: CURSO-MANICURA-DIC
+                    session_id: S01
+                    mode: session_detail
+                    generated_at: '2026-12-19T15:30:00Z'
+                    summary:
+                      session_id: S01
+                      registered: 1
+                      checked_in: 19
+                      cancelled: 0
+                      total_active: 20
+                      attendance_rate_pct: 95.0
+                    tickets:
+                      - ticket_id: QP-9F4A-8C12
+                        course_id: CURSO-MANICURA-DIC
+                        session_id: S01
+                        attendee_id: laura.martinez@ejemplo.com
+                        attendee_name: Laura Martínez
+                        status: ingresado
+                        created_at: '2026-12-18T14:00:00Z'
+                        checked_in_at: '2026-12-19T14:04:12Z'
+                        operator_id: staff-operador-01
+                course_consolidated:
+                  summary: Vista consolidada de todo el curso (sin session_id)
+                  value:
+                    course_id: CURSO-MANICURA-DIC
+                    mode: course_consolidated
+                    generated_at: '2026-12-21T18:00:00Z'
+                    global_summary:
+                      total_sessions: 3
+                      total_active_enrollments: 59
+                      total_checked_in: 53
+                      total_cancelled: 1
+                      attendance_rate_pct: 89.8
+                    by_session:
+                      - session_id: S01
+                        registered: 1
+                        checked_in: 19
+                        cancelled: 0
+                        total_active: 20
+                        attendance_rate_pct: 95.0
+                      - session_id: S02
+                        registered: 2
+                        checked_in: 18
+                        cancelled: 0
+                        total_active: 20
+                        attendance_rate_pct: 90.0
+                      - session_id: S03
+                        registered: 3
+                        checked_in: 16
+                        cancelled: 1
+                        total_active: 19
+                        attendance_rate_pct: 84.2
+                    by_attendee:
+                      - attendee_id: laura.martinez@ejemplo.com
+                        attendee_name: Laura Martínez
+                        sessions_attended: 3
+                        total_sessions: 3
+                        attendance_rate_pct: 100.0
+                        sessions_detail:
+                          S01: ingresado
+                          S02: ingresado
+                          S03: ingresado
+        '401':
+          description: Token JWT inválido o expirado.
