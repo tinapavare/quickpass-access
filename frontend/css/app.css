@@ -1,0 +1,107 @@
+/* ==========================================================================
+   QuickPass Access — Ajustes responsive y de interacción
+   Solo consume variables de tokens.css. No define colores nuevos.
+   ========================================================================== */
+
+:root {
+  --qp-safe-top: env(safe-area-inset-top, 0px);
+  --qp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --qp-nav-h: calc(var(--qp-nav-bottom-height) + var(--qp-safe-bottom));
+}
+
+/* Zonas seguras (notch / barra de gestos) cuando la app está instalada */
+.qp-safe-top { padding-top: var(--qp-safe-top); }
+.qp-bottom-nav { height: var(--qp-nav-h); padding-bottom: var(--qp-safe-bottom); }
+.qp-main-with-nav { padding-bottom: calc(var(--qp-nav-h) + 1rem); }
+.qp-toast { bottom: calc(var(--qp-nav-h) + 0.75rem); }
+
+@media (min-width: 1024px) {
+  .qp-main-with-nav { padding-bottom: 2rem; }
+  .qp-toast { bottom: 1.5rem; }
+}
+
+/* Foco visible para teclado */
+:where(a, button, input, select, summary):focus-visible {
+  outline: 2px solid var(--qp-border-focus);
+  outline-offset: 2px;
+}
+.bg-qp-navy :focus-visible { outline-color: var(--qp-accent-cyan); }
+
+/* Enlace ?ticket=…: el pase es lo primero, sin mostrar antes la portada */
+.qp-has-ticket #consultar { display: none; }
+.qp-has-ticket #ticket-result-section { margin-top: 0 !important; }
+
+/* Ventanas modales: nunca más altas que la pantalla */
+.qp-modal-panel {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.qp-modal-open { overflow: hidden; }
+
+/* Primera columna fija en tablas anchas */
+.qp-sticky-col { position: sticky; left: 0; background: var(--qp-bg-surface); z-index: 1; }
+thead .qp-sticky-col { background: var(--qp-bg-subtle); }
+
+/* -------------------------------------------------------------------------
+   Escáner en puerta
+   ------------------------------------------------------------------------- */
+#qp-qr-reader { width: min(100%, 62vh); margin-inline: auto; }
+@supports (height: 1svh) {
+  #qp-qr-reader { width: min(100%, 62svh); }
+}
+#qp-qr-reader video { display: block; }
+
+/* Resultado: pantalla completa en celular y tablet, sobre el visor en escritorio */
+.qp-result {
+  position: fixed;
+  inset: 0;
+  z-index: var(--qp-z-scanner-feedback);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: calc(1.5rem + var(--qp-safe-top)) 1.5rem calc(1.5rem + var(--qp-safe-bottom));
+  text-align: center;
+  color: var(--qp-text-inverse);
+  overflow-y: auto;
+}
+.qp-result[hidden] { display: none; }
+.qp-result[data-variant='success'] { background: var(--qp-success); }
+.qp-result[data-variant='danger'] { background: var(--qp-danger); }
+.qp-result[data-variant='warning'] { background: var(--qp-warning); }
+.qp-result[data-variant='pending'] { background: var(--qp-brand-navy); }
+.qp-result-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  border-radius: var(--qp-radius-full);
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+}
+@media (min-width: 1024px) {
+  .qp-result { position: absolute; border-radius: var(--qp-radius-lg); padding: 1.5rem; }
+}
+
+/* Celular en horizontal: menos cromo, más cámara */
+@media (max-height: 500px) and (max-width: 1023px) {
+  :root { --qp-nav-bottom-height: 3rem; }
+  .qp-bottom-nav button { flex-direction: row; gap: 0.5rem; }
+  .qp-result { flex-direction: row; flex-wrap: wrap; text-align: left; gap: 1.25rem; }
+  .qp-result-icon { width: 4.5rem; height: 4.5rem; font-size: 2.5rem; }
+  .qp-scan-grid.grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

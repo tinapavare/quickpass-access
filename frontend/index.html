@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1f3a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>QuickPass Access — Consulta tu pase digital</title>
+  <link rel="icon" type="image/png" href="assets/icon-96.png" />
+  <link rel="apple-touch-icon" href="assets/icon-180.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Tipografía oficial del Design System -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tokens de identidad visual -->
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css?v=2.4" />
+  <script>
+    // Con ?ticket=… el pase se muestra primero, sin parpadeo de la portada
+    if (new URLSearchParams(location.search).get('ticket')) {
+      document.documentElement.classList.add('qp-has-ticket');
+    }
+  </script>
+
+  <!-- Tailwind CSS CDN mapeado a los tokens --qp-* -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'qp-navy': 'var(--qp-brand-navy)',
+            'qp-navy-hover': 'var(--qp-brand-navy-hover)',
+            'qp-primary': 'var(--qp-primary)',
+            'qp-primary-hover': 'var(--qp-primary-hover)',
+            'qp-primary-active': 'var(--qp-primary-active)',
+            'qp-primary-soft': 'var(--qp-primary-soft)',
+            'qp-primary-border': 'var(--qp-primary-border)',
+            'qp-cyan': 'var(--qp-accent-cyan)',
+            'qp-cyan-text': 'var(--qp-accent-cyan-text)',
+            'qp-cyan-soft': 'var(--qp-accent-cyan-soft)',
+            'qp-canvas': 'var(--qp-bg-canvas)',
+            'qp-surface': 'var(--qp-bg-surface)',
+            'qp-subtle': 'var(--qp-bg-subtle)',
+            'qp-border': 'var(--qp-border)',
+            'qp-border-strong': 'var(--qp-border-strong)',
+            'qp-text-primary': 'var(--qp-text-primary)',
+            'qp-text-secondary': 'var(--qp-text-secondary)',
+            'qp-text-muted': 'var(--qp-text-muted)',
+            'qp-success': 'var(--qp-success)',
+            'qp-success-bright': 'var(--qp-success-bright)',
+            'qp-success-soft': 'var(--qp-success-soft)',
+            'qp-success-border': 'var(--qp-success-border)',
+            'qp-success-text': 'var(--qp-success-text)',
+            'qp-danger': 'var(--qp-danger)',
+            'qp-danger-soft': 'var(--qp-danger-soft)',
+            'qp-danger-border': 'var(--qp-danger-border)',
+            'qp-danger-text': 'var(--qp-danger-text)',
+            'qp-warning': 'var(--qp-warning)',
+            'qp-warning-accent': 'var(--qp-warning-accent)',
+            'qp-warning-soft': 'var(--qp-warning-soft)',
+            'qp-warning-border': 'var(--qp-warning-border)',
+            'qp-warning-text': 'var(--qp-warning-text)',
+          },
+          fontFamily: {
+            sans: ['var(--qp-font-sans)'],
+            mono: ['var(--qp-font-mono)'],
+          },
+          boxShadow: {
+            'qp-xs': 'var(--qp-shadow-xs)',
+            'qp-sm': 'var(--qp-shadow-sm)',
+            'qp-md': 'var(--qp-shadow-md)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Librería QR en cliente (qrcodejs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+</head>
+<body class="bg-qp-canvas text-qp-text-primary font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- =======================================================================
+       NAVBAR SUPERIOR LIMPIA (sin enlace público de registro — RN-03)
+       ======================================================================= -->
+  <header class="qp-safe-top sticky top-0 z-20 bg-qp-surface border-b border-qp-border">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <a href="index.html" class="min-h-[44px] flex items-center gap-2 sm:gap-2.5 rounded-lg shrink-0">
+        <img
+          src="assets/icon-96.png"
+          alt="QuickPass Access"
+          class="w-10 h-10 object-contain shrink-0"
+          onerror="this.classList.add('hidden');"
+        />
+        <span class="flex flex-col leading-none select-none">
+          <span class="text-lg sm:text-xl font-extrabold tracking-tight">
+            <span class="text-qp-primary">QUICK</span><span class="text-qp-cyan">PASS</span>
+          </span>
+          <span class="text-[10px] font-semibold tracking-[0.28em] text-qp-navy mt-0.5">
+            ACCESS
+          </span>
+        </span>
+      </a>
+
+      <nav aria-label="Navegación pública" class="flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          data-pwa-install
+          class="hidden min-h-[44px] px-3 py-2 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-lg transition-colors"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+          </svg>
+          <span class="sr-only sm:not-sr-only">Instalar app</span>
+        </button>
+        <a
+          href="#consultar"
+          class="hidden sm:inline-flex min-h-[44px] px-3 py-2 items-center text-sm font-medium text-qp-text-secondary hover:text-qp-primary rounded-lg transition-colors"
+        >
+          Consultar pase
+        </a>
+        <a
+          href="staff.html"
+          class="min-h-[44px] px-3 sm:px-3.5 py-2 inline-flex items-center whitespace-nowrap text-sm font-medium text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-lg transition-colors"
+        >
+          <span class="sm:hidden">Organizadores</span>
+          <span class="hidden sm:inline">Acceso organizadores</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
+
+    <!-- =====================================================================
+         HERO EN TARJETA NAVY (2 columnas en escritorio)
+         ===================================================================== -->
+    <section
+      id="consultar"
+      aria-label="Consulta de pase digital"
+      class="bg-qp-navy text-white rounded-3xl shadow-qp-md overflow-hidden relative"
+    >
+      <!-- Acento sutil superior cian -->
+      <div class="h-1 w-full bg-gradient-to-r from-qp-primary via-qp-cyan to-qp-primary"></div>
+
+      <div class="p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <!-- Columna izquierda: texto + formulario directo -->
+        <div class="lg:col-span-7 space-y-5">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-qp-cyan/15 to-qp-primary/20 border border-qp-cyan/30 backdrop-blur-sm shadow-[0_0_24px_rgba(6,182,212,0.16)]">
+            <svg class="w-4 h-4 text-qp-cyan shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 0 1 0 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 0 1 0-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375Z" />
+            </svg>
+            <span class="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/90">
+              Acceso por sesiones
+            </span>
+          </div>
+
+          <div class="space-y-3">
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
+              Tu pase digital, sin complicaciones.
+            </h1>
+            <p class="text-sm sm:text-base text-white/75 max-w-xl leading-relaxed">
+              Consulta tu código QR desde el navegador sin descargar aplicaciones. Presenta tu pase en puerta para validar tu ingreso en segundos.
+            </p>
+          </div>
+
+          <!-- Formulario de búsqueda por ticket_id -->
+          <form id="public-lookup-form" class="space-y-3 pt-1" novalidate>
+            <label for="ticket-id-input" class="block text-xs font-semibold uppercase tracking-wider text-white/75">
+              Código de pase
+            </label>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input
+                id="ticket-id-input"
+                name="ticket_id"
+                type="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                enterkeyhint="search"
+                spellcheck="false"
+                placeholder="Ej. QP-9F4A-8C12"
+                class="flex-1 min-h-[48px] px-4 py-3 text-base font-mono uppercase tracking-wider bg-white text-qp-text-primary placeholder:text-qp-text-muted placeholder:normal-case placeholder:font-sans rounded-xl border border-transparent"
+              />
+              <button
+                id="lookup-submit-btn"
+                type="submit"
+                class="min-h-[48px] px-6 py-3 text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover active:bg-qp-primary-active rounded-xl shadow-qp-sm transition-colors shrink-0"
+              >
+                Consultar pase
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs text-white/75">
+              <span>Ejemplo rápido:</span>
+              <button
+                id="try-example-btn"
+                type="button"
+                class="min-h-[44px] font-mono text-qp-cyan hover:underline rounded px-1"
+              >
+                QP-9F4A-8C12
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Columna derecha: tarjeta horizontal troquelada de pase digital -->
+        <div
+          id="hero-decorative-card"
+          class="lg:col-span-5 relative flex items-center justify-center py-6 lg:py-4"
+          aria-hidden="true"
+        >
+          <!-- Anillos orbitales sutiles + brillo ambiental -->
+          <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div class="w-72 h-72 sm:w-80 sm:h-80 rounded-full border border-white/10"></div>
+            <div class="absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border border-qp-cyan/15"></div>
+            <div class="absolute w-48 h-48 rounded-full bg-qp-primary/20 blur-3xl"></div>
+          </div>
+
+          <!-- Acentos geométricos sutiles (+) y puntos -->
+          <svg class="pointer-events-none absolute top-3 left-6 sm:left-10 w-5 h-5 text-qp-cyan/50" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+          <svg class="pointer-events-none absolute bottom-4 right-5 sm:right-8 w-5 h-5 text-qp-cyan/40" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="pointer-events-none absolute top-10 right-8 w-2 h-2 rounded-full bg-qp-cyan/60"></span>
+          <span class="pointer-events-none absolute bottom-10 left-8 w-1.5 h-1.5 rounded-full bg-qp-cyan/50"></span>
+
+          <!-- Contenedor de capas del pase -->
+          <div class="relative w-full max-w-[332px]">
+            <!-- Tarjeta trasera translúcida (profundidad) -->
+            <div class="absolute inset-0 rounded-2xl bg-white/[0.07] border border-white/15 backdrop-blur-sm transform rotate-6 translate-y-1"></div>
+
+            <!-- Tarjeta principal horizontal troquelada -->
+            <div class="relative bg-white text-qp-text-primary rounded-2xl shadow-2xl border border-white/30 transform -rotate-6 transition-transform duration-300 hover:-rotate-3">
+              <!-- Mitad superior -->
+              <div class="px-5 pt-5 pb-4 space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <img
+                      src="assets/icon-96.png"
+                      alt=""
+                      class="w-7 h-7 rounded-md object-contain shrink-0"
+                      onerror="this.classList.add('hidden');"
+                    />
+                    <span class="text-xs font-bold tracking-tight text-qp-navy truncate">
+                      QuickPass Access
+                    </span>
+                  </div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-qp-success-soft text-qp-success-text ring-1 ring-inset ring-qp-success-border shadow-qp-xs shrink-0">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 2.75L4.75 5.75V11.5C4.75 16.35 7.82 20.42 12 21.75C16.18 20.42 19.25 16.35 19.25 11.5V5.75L12 2.75Z" fill="#10b981" fill-opacity="0.18" stroke="#047857" stroke-width="1.8" stroke-linejoin="round" />
+                      <path d="M8.75 12.25L11 14.5L15.5 9.75" stroke="#047857" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Válido</span>
+                  </span>
+                </div>
+
+                <div>
+                  <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-qp-primary">
+                    Tiquete digital · S01
+                  </p>
+                  <p class="text-xl font-extrabold tracking-tight text-qp-navy leading-snug mt-0.5">
+                    Pase de acceso
+                  </p>
+                  <p class="text-[11px] font-medium text-qp-text-secondary mt-0.5">
+                    CURSO-MANICURA-DIC
+                  </p>
+                </div>
+              </div>
+
+              <!-- Línea punteada con muescas troqueladas laterales -->
+              <div class="relative flex items-center">
+                <span class="w-5 h-5 rounded-full bg-qp-navy -ml-2.5 shrink-0"></span>
+                <div class="flex-1 border-t-2 border-dashed border-qp-border mx-1"></div>
+                <span class="w-5 h-5 rounded-full bg-qp-navy -mr-2.5 shrink-0"></span>
+              </div>
+
+              <!-- Mitad inferior: código + micro-QR vectorial realista -->
+              <div class="px-5 pt-3.5 pb-5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-qp-text-muted">
+                    Código de acceso
+                  </p>
+                  <p class="qp-ticket-code text-sm font-bold text-qp-navy mt-1">
+                    QP-9F4A-8C12
+                  </p>
+                  <p class="text-[11px] text-qp-text-secondary mt-0.5 truncate">
+                    Laura Martínez
+                  </p>
+                </div>
+
+                <!-- QR real generado en alta densidad para QP-9F4A-8C12 -->
+                <div class="p-1.5 rounded-xl bg-white border border-qp-border shadow-qp-xs shrink-0">
+                  <div id="hero-demo-qr" class="w-16 h-16 flex items-center justify-center [&>canvas]:w-full [&>canvas]:h-full [&>img]:w-full [&>img]:h-full"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         RESULTADO REAL DEL PASE (Billetera Digital — GET /tickets/{ticket_id})
+         ===================================================================== -->
+    <section
+      id="ticket-result-section"
+      aria-live="polite"
+      class="hidden"
+    >
+      <!-- Estado de error (404 / red) -->
+      <div
+        id="ticket-error-card"
+        class="hidden max-w-xl mx-auto bg-qp-surface rounded-2xl border shadow-qp-sm overflow-hidden"
+      >
+        <div id="ticket-error-bar" class="h-1.5 w-full"></div>
+        <div class="p-5 flex items-start gap-4">
+          <div
+            id="ticket-error-icon"
+            class="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          ></div>
+          <div class="min-w-0">
+            <h2 id="ticket-error-title" class="text-base font-bold text-qp-text-primary">Pase no encontrado</h2>
+            <p id="ticket-error-message" class="text-sm text-qp-text-secondary mt-1 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tarjeta estilo billetera digital (PublicTicket: sin correo ni operator_id) -->
+      <article
+        id="ticket-wallet-card"
+        class="hidden max-w-xl mx-auto bg-qp-surface border border-qp-border rounded-3xl shadow-qp-md overflow-hidden"
+      >
+        <!-- Encabezado Navy del pase -->
+        <div class="bg-qp-navy text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+              <img
+                src="assets/icon-96.png"
+                alt="QuickPass"
+                class="w-full h-full object-contain"
+                onerror="this.classList.add('hidden');"
+              />
+            </div>
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-qp-cyan">
+                Pase digital oficial
+              </p>
+              <p id="pass-course-id" class="text-base font-bold text-white leading-snug line-clamp-2">—</p>
+            </div>
+          </div>
+
+          <span
+            id="pass-session-badge"
+            class="shrink-0 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-white/15 text-white border border-white/20"
+          >
+            S01
+          </span>
+        </div>
+
+        <!-- Cuerpo del pase -->
+        <div class="p-5 sm:p-8 flex flex-col items-center text-center space-y-4 sm:space-y-5">
+          <!-- Pill semántico de estado -->
+          <div class="flex flex-col items-center gap-1.5">
+            <span
+              id="pass-status-pill"
+              class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold border"
+            ></span>
+            <p id="pass-status-detail" class="text-xs text-qp-text-secondary"></p>
+          </div>
+
+          <!-- Contenedor QR con fondo blanco puro y quiet zone >= 16px -->
+          <div class="qp-qr-frame inline-flex flex-col items-center">
+            <div id="pass-qr-container" aria-label="Código QR del pase"></div>
+          </div>
+
+          <!-- Datos públicos del asistente (RN-03: nunca correo ni operator_id) -->
+          <div class="w-full bg-qp-canvas border border-qp-border rounded-2xl p-4 space-y-3 text-left">
+            <div>
+              <p class="text-xs font-medium text-qp-text-muted uppercase tracking-wide">Asistente</p>
+              <p id="pass-attendee-name" class="text-lg font-bold text-qp-text-primary mt-0.5 break-words">—</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-qp-border">
+              <div>
+                <p class="text-xs font-medium text-qp-text-muted uppercase tracking-wide">Código de pase</p>
+                <p id="pass-ticket-id" class="qp-ticket-code text-sm font-semibold text-qp-navy mt-0.5">—</p>
+              </div>
+              <div>
+                <p class="text-xs font-medium text-qp-text-muted uppercase tracking-wide">Sesión</p>
+                <p id="pass-session-id" class="text-sm font-semibold text-qp-text-primary mt-0.5">—</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Acción de descarga PNG -->
+          <div class="w-full flex flex-col sm:flex-row gap-3 pt-1">
+            <button
+              id="download-qr-btn"
+              type="button"
+              class="flex-1 min-h-[48px] px-5 py-3 inline-flex items-center justify-center gap-2 text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover active:bg-qp-primary-active rounded-xl shadow-qp-xs transition-colors"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              <span>Descargar QR (PNG)</span>
+            </button>
+            <button
+              id="lookup-another-btn"
+              type="button"
+              class="min-h-[48px] px-5 py-3 inline-flex items-center justify-center text-base font-semibold text-qp-navy bg-qp-surface hover:bg-qp-subtle border border-qp-border-strong rounded-xl transition-colors"
+            >
+              Consultar otro pase
+            </button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- =====================================================================
+         2 TARJETAS LIMPIAS DE SERVICIOS (sin bloque "Evento destacado" inventado)
+         ===================================================================== -->
+    <section aria-label="Servicios disponibles" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Tarjeta 1: Consulta de pase digital -->
+      <div class="bg-qp-surface border border-qp-border rounded-2xl p-6 shadow-qp-xs flex flex-col justify-between gap-4">
+        <div class="space-y-2.5">
+          <div class="w-11 h-11 rounded-xl bg-qp-primary-soft border border-qp-primary-border text-qp-primary flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 13.5h.75v.75h-.75v-.75ZM19.5 13.5h.75v.75h-.75v-.75ZM13.5 19.5h.75v.75h-.75v-.75ZM19.5 19.5h.75v.75h-.75v-.75ZM16.5 16.5h.75v.75h-.75v-.75Z" />
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold text-qp-text-primary">Consulta de pase digital</h2>
+          <p class="text-sm text-qp-text-secondary leading-relaxed">
+            Abre el enlace directo enviado por tu organizador o escribe tu código de tiquete para ver el estado de tu pase y descargar tu QR en PNG.
+          </p>
+        </div>
+        <div>
+          <a
+            href="#consultar"
+            class="inline-flex items-center gap-1.5 text-sm font-semibold text-qp-primary hover:text-qp-primary-hover min-h-[44px]"
+          >
+            <span>Ingresar código de pase</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Tarjeta 2: Para profesores, academias y organizadores -->
+      <div class="bg-qp-surface border border-qp-border rounded-2xl p-6 shadow-qp-xs flex flex-col justify-between gap-4">
+        <div class="space-y-2.5">
+          <div class="w-11 h-11 rounded-xl bg-qp-navy text-qp-cyan flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold text-qp-text-primary">¿Organizas clases, talleres o reuniones?</h2>
+          <p class="text-sm text-qp-text-secondary leading-relaxed">
+            Crea gratis tu espacio privado para emitir pases QR, enviarlos por WhatsApp, escanear en puerta desde tu celular y descargar asistencia en PDF o Excel.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            href="staff.html?mode=signup#signup"
+            class="min-h-[44px] px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl shadow-qp-xs transition-colors"
+          >
+            <span>Registrarse</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <a
+            href="staff.html"
+            class="min-h-[44px] px-4 py-2.5 inline-flex items-center justify-center text-sm font-semibold text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-xl transition-colors"
+          >
+            <span>Iniciar sesión</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Pie corporativo discreto -->
+  <footer class="border-t border-qp-border bg-qp-surface mt-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 text-center text-xs text-qp-text-muted">
+      QuickPass Access · Powered by Ziruma Cloud Consulting
+    </div>
+  </footer>
+
+  <script type="module" src="js/publicPass.js?v=2.4"></script>
+</body>
+</html>
