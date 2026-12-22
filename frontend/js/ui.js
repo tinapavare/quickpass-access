@@ -100,7 +100,7 @@ export function confirmDialog({
     overlay.setAttribute('aria-labelledby', 'qp-confirm-title');
     overlay.setAttribute('aria-describedby', 'qp-confirm-message');
     overlay.className =
-      'hidden fixed inset-0 z-50 bg-qp-navy/60 flex items-center justify-center p-4';
+      'hidden fixed inset-0 z-50 qp-modal-backdrop flex items-center justify-center p-4';
     overlay.innerHTML = `
       <div class="qp-modal-panel w-full max-w-md bg-qp-surface border border-qp-border rounded-2xl shadow-qp-md p-5 sm:p-6 space-y-4">
         <div class="space-y-1.5">

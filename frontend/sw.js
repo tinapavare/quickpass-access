@@ -4,7 +4,7 @@
  * caché estática de respaldo si no hay conexión, evitando código desactualizado.
  */
 
-const CACHE_NAME = 'quickpass-shell-v2.4';
+const CACHE_NAME = 'quickpass-shell-v2.5';
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL_ASSETS = [
   './index.html',

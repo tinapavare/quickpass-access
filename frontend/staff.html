@@ -21,7 +21,7 @@
 
   <!-- Tokens de identidad visual -->
   <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/app.css?v=2.4" />
+  <link rel="stylesheet" href="css/app.css?v=2.5" />
 
   <!-- Tailwind CSS CDN mapeado a los tokens --qp-* -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -126,7 +126,7 @@
           type="button"
           role="tab"
           aria-selected="true"
-          class="min-h-[44px] px-3 py-2 inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-lg bg-qp-navy text-white shadow-qp-sm transition-all"
+          class="min-h-[44px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs min-[360px]:text-sm font-semibold rounded-lg bg-qp-navy text-white shadow-qp-sm transition-all whitespace-nowrap"
         >
           <svg class="hidden min-[380px]:block w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
@@ -138,7 +138,7 @@
           type="button"
           role="tab"
           aria-selected="false"
-          class="min-h-[44px] px-3 py-2 inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-lg text-qp-text-secondary hover:text-qp-navy transition-all"
+          class="min-h-[44px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs min-[360px]:text-sm font-semibold rounded-lg text-qp-text-secondary hover:text-qp-navy transition-all whitespace-nowrap"
         >
           <svg class="hidden min-[380px]:block w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z" />
@@ -146,6 +146,13 @@
           <span>Registrarse</span>
         </button>
       </div>
+
+      <!-- Aviso de sesión vencida (A2) -->
+      <div
+        id="session-expired-banner"
+        role="alert"
+        class="hidden mb-4 text-sm bg-qp-warning-soft text-qp-warning-text border border-qp-warning-border rounded-xl px-3.5 py-2.5"
+      ></div>
 
       <!-- PANEL A: Iniciar sesión -->
       <div id="auth-panel-login">
@@ -169,12 +176,21 @@
         </div>
 
         <div>
-          <label
-            for="login-password"
-            class="block text-sm font-medium text-qp-text-primary mb-1.5"
-          >
-            Contraseña
-          </label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label
+              for="login-password"
+              class="block text-sm font-medium text-qp-text-primary"
+            >
+              Contraseña
+            </label>
+            <button
+              id="forgot-password-btn"
+              type="button"
+              class="min-h-[44px] -my-2 px-1 text-xs font-semibold text-qp-primary hover:underline"
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+          </div>
           <div class="relative">
             <input
               id="login-password"
@@ -218,8 +234,9 @@
         </button>
       </form>
 
-      <!-- Caja inferior: Perfiles de demostración Multi-Tenant -->
+      <!-- Caja inferior: Perfiles de demostración Multi-Tenant (solo USE_MOCK_API) -->
       <section
+        data-demo-only
         aria-label="Perfiles de demostración Multi-Tenant"
         class="mt-6 bg-qp-primary-soft border border-qp-primary-border rounded-xl p-4 space-y-3"
       >
@@ -238,8 +255,8 @@
             class="w-full min-h-[44px] px-3 py-2 text-left bg-qp-surface hover:bg-qp-subtle border border-qp-primary-border rounded-lg flex items-center justify-between gap-2 transition-colors"
           >
             <div class="min-w-0">
-              <p class="text-xs font-bold text-qp-navy truncate">Academia Nails Studio · Organizador</p>
-              <p class="text-[11px] font-mono text-qp-text-secondary truncate">admin@nails.demo · ORG-NAILS-CO</p>
+              <p class="text-xs font-bold text-qp-navy truncate">Academia Nails Studio</p>
+              <p class="text-[11px] text-qp-text-secondary truncate"><span class="font-semibold text-qp-primary">Organizador</span> · <span class="font-mono">admin@nails.demo</span></p>
             </div>
             <span class="shrink-0 text-xs font-semibold text-qp-primary">Usar →</span>
           </button>
@@ -251,8 +268,8 @@
             class="w-full min-h-[44px] px-3 py-2 text-left bg-qp-surface hover:bg-qp-subtle border border-qp-primary-border rounded-lg flex items-center justify-between gap-2 transition-colors"
           >
             <div class="min-w-0">
-              <p class="text-xs font-bold text-qp-navy truncate">Academia Nails Studio · Operador Puerta</p>
-              <p class="text-[11px] font-mono text-qp-text-secondary truncate">puerta@nails.demo · Solo Escáner</p>
+              <p class="text-xs font-bold text-qp-navy truncate">Academia Nails Studio</p>
+              <p class="text-[11px] text-qp-text-secondary truncate"><span class="font-semibold text-qp-navy">Operador</span> · <span class="font-mono">puerta@nails.demo</span></p>
             </div>
             <span class="shrink-0 text-xs font-semibold text-qp-primary">Usar →</span>
           </button>
@@ -264,8 +281,8 @@
             class="w-full min-h-[44px] px-3 py-2 text-left bg-qp-surface hover:bg-qp-subtle border border-qp-primary-border rounded-lg flex items-center justify-between gap-2 transition-colors"
           >
             <div class="min-w-0">
-              <p class="text-xs font-bold text-qp-navy truncate">Ziruma Tech Events · Organizador (Otra empresa)</p>
-              <p class="text-[11px] font-mono text-qp-text-secondary truncate">eventos@ziruma.demo · ORG-ZIRUMA</p>
+              <p class="text-xs font-bold text-qp-navy truncate">Ziruma Tech Events (Otra org)</p>
+              <p class="text-[11px] text-qp-text-secondary truncate"><span class="font-semibold text-qp-primary">Organizador</span> · <span class="font-mono">eventos@ziruma.demo</span></p>
             </div>
             <span class="shrink-0 text-xs font-semibold text-qp-primary">Usar →</span>
           </button>
@@ -378,12 +395,41 @@
                 id="signup-password"
                 type="password"
                 required
-                minlength="6"
+                minlength="8"
                 autocomplete="new-password"
-                placeholder="Mínimo 6 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary placeholder:text-qp-text-muted focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
               />
+              <p class="text-xs text-qp-text-muted mt-1">
+                Usa al menos 8 caracteres (recomendado: letras y números).
+              </p>
+              <p data-demo-only class="text-xs font-medium text-qp-warning-text mt-1">
+                Entorno de demostración: no uses una contraseña real.
+              </p>
             </div>
+          </div>
+
+          <!-- Aviso de privacidad y autorización Habeas Data (M13) -->
+          <div class="bg-qp-canvas border border-qp-border rounded-xl p-3 space-y-2">
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                id="signup-privacy-accepted"
+                type="checkbox"
+                required
+                class="mt-0.5 w-5 h-5 shrink-0 rounded border-qp-border-strong text-qp-primary focus:ring-qp-primary"
+              />
+              <span class="text-xs text-qp-text-secondary leading-relaxed">
+                Acepto el aviso de privacidad y autorizo el tratamiento de los datos de mi organización para la gestión de eventos y asistencia (Ley 1581 de 2012 — Habeas Data).
+              </span>
+            </label>
+            <details class="text-xs text-qp-text-muted pl-7">
+              <summary class="cursor-pointer font-semibold text-qp-primary hover:underline">
+                Ver alcance y retención de datos
+              </summary>
+              <p class="mt-1 leading-relaxed">
+                QuickPass Access aísla tus datos bajo tu código de organización en AWS DynamoDB y Cognito. No compartimos información con terceros y puedes solicitar la eliminación o depuración de registros al concluir tus eventos.
+              </p>
+            </details>
           </div>
 
           <div
@@ -401,6 +447,108 @@
             <span aria-hidden="true">→</span>
           </button>
         </form>
+      </div>
+
+      <!-- PANEL C: Recuperar contraseña (M15) -->
+      <div id="auth-panel-recovery" class="hidden space-y-4">
+        <form id="recovery-request-form" class="space-y-4" novalidate>
+          <div>
+            <label
+              for="recovery-email"
+              class="block text-sm font-medium text-qp-text-primary mb-1.5"
+            >
+              Correo electrónico de tu cuenta
+            </label>
+            <input
+              id="recovery-email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="admin@nails.demo"
+              class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary placeholder:text-qp-text-muted focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
+            />
+          </div>
+
+          <div
+            id="recovery-request-error"
+            role="alert"
+            class="hidden text-sm bg-qp-danger-soft text-qp-danger-text border border-qp-danger-border rounded-lg px-3.5 py-2.5"
+          ></div>
+
+          <button
+            id="recovery-request-btn"
+            type="submit"
+            class="w-full min-h-[48px] px-4 py-3 text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl shadow-qp-xs transition-colors"
+          >
+            Enviar código de verificación
+          </button>
+        </form>
+
+        <form id="recovery-confirm-form" class="hidden space-y-4" novalidate>
+          <div
+            id="recovery-info-banner"
+            class="text-xs bg-qp-primary-soft text-qp-navy border border-qp-primary-border rounded-xl p-3.5 leading-relaxed"
+          ></div>
+
+          <div>
+            <label
+              for="recovery-code"
+              class="block text-sm font-medium text-qp-text-primary mb-1.5"
+            >
+              Código de 6 dígitos
+            </label>
+            <input
+              id="recovery-code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              required
+              placeholder="123456"
+              class="w-full min-h-[44px] px-3.5 py-2.5 text-base font-mono tracking-widest bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
+            />
+          </div>
+
+          <div>
+            <label
+              for="recovery-new-password"
+              class="block text-sm font-medium text-qp-text-primary mb-1.5"
+            >
+              Nueva contraseña (mínimo 8 caracteres)
+            </label>
+            <input
+              id="recovery-new-password"
+              type="password"
+              required
+              minlength="8"
+              autocomplete="new-password"
+              placeholder="Mínimo 8 caracteres"
+              class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
+            />
+          </div>
+
+          <div
+            id="recovery-confirm-error"
+            role="alert"
+            class="hidden text-sm bg-qp-danger-soft text-qp-danger-text border border-qp-danger-border rounded-lg px-3.5 py-2.5"
+          ></div>
+
+          <button
+            id="recovery-confirm-btn"
+            type="submit"
+            class="w-full min-h-[48px] px-4 py-3 text-base font-semibold text-white bg-qp-navy hover:bg-qp-navy-hover rounded-xl shadow-qp-sm transition-colors"
+          >
+            Guardar nueva contraseña
+          </button>
+        </form>
+
+        <button
+          id="recovery-back-btn"
+          type="button"
+          class="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-qp-text-secondary hover:text-qp-primary rounded-lg"
+        >
+          ← Volver a iniciar sesión
+        </button>
       </div>
     </div>
 
@@ -546,6 +694,18 @@
               </svg>
               <span>Resumen e Informes</span>
             </button>
+
+            <button
+              type="button"
+              data-action="open-operators"
+              data-role-only="organizador"
+              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-left text-qp-text-secondary hover:bg-qp-subtle hover:text-qp-navy transition-colors"
+            >
+              <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+              </svg>
+              <span>Operadores en puerta</span>
+            </button>
           </nav>
         </div>
 
@@ -571,6 +731,7 @@
           <button
             type="button"
             data-action="reset-demo"
+            data-demo-only
             data-role-only="organizador"
             class="w-full min-h-[44px] px-3.5 py-2 text-xs font-medium text-qp-text-secondary hover:text-qp-text-primary hover:underline rounded-xl"
           >
@@ -609,50 +770,59 @@
                 type="button"
                 data-action="open-profile"
                 data-role-only="organizador"
-                class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-primary border border-qp-primary-border rounded-lg bg-qp-primary-soft"
+                class="min-h-[44px] px-2.5 sm:px-3 py-2 text-xs font-semibold text-qp-primary border border-qp-primary-border rounded-lg bg-qp-primary-soft whitespace-nowrap"
               >
                 Perfil
               </button>
               <button
                 type="button"
                 data-action="logout"
-                class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-text-secondary hover:text-qp-text-primary border border-qp-border rounded-lg bg-qp-surface"
+                class="min-h-[44px] px-2.5 sm:px-3 py-2 text-xs font-semibold text-qp-text-secondary hover:text-qp-text-primary border border-qp-border rounded-lg bg-qp-surface whitespace-nowrap"
               >
                 Salir
               </button>
             </div>
 
             <!-- Evento y sesión activos (GET /courses) -->
-            <div class="w-full sm:w-auto sm:flex-1 min-w-0 flex items-end gap-2">
+            <div class="w-full sm:w-auto sm:flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-end gap-2">
               <div class="flex-1 min-w-0">
                 <label for="context-course-select" class="sr-only lg:not-sr-only lg:block lg:mb-1 text-xs font-semibold uppercase tracking-wide text-qp-text-secondary">
                   Evento de tu organización
                 </label>
                 <select
                   id="context-course-select"
-                  class="w-full min-h-[44px] pl-3 pr-1 py-2 text-base font-medium text-ellipsis bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
+                  class="w-full min-h-[44px] pl-2.5 pr-6 py-2 text-base font-medium text-ellipsis bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
                 ></select>
               </div>
 
-              <div class="w-24 lg:w-44 shrink-0">
+              <div class="w-24 sm:w-28 lg:w-40 shrink-0">
                 <label for="context-session-select" class="sr-only lg:not-sr-only lg:block lg:mb-1 text-xs font-semibold uppercase tracking-wide text-qp-text-secondary">
                   Sesión activa
                 </label>
                 <select
                   id="context-session-select"
-                  class="w-full min-h-[44px] pl-3 pr-1 py-2 text-base font-medium bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
+                  class="w-full min-h-[44px] pl-2.5 pr-6 py-2 text-base font-medium bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
                 ></select>
               </div>
 
-              <label for="context-session-custom" class="sr-only">Nueva sesión</label>
-              <input
-                id="context-session-custom"
-                type="text"
-                maxlength="32"
-                pattern="[A-Za-z0-9_\-]{1,32}"
-                placeholder="S04"
-                class="hidden w-20 lg:w-32 shrink-0 min-h-[44px] px-3 py-2 text-base font-mono uppercase bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
-              />
+              <div id="context-session-custom-wrap" class="hidden w-full sm:w-auto flex items-center gap-2 shrink-0">
+                <label for="context-session-custom" class="sr-only">Nueva sesión</label>
+                <input
+                  id="context-session-custom"
+                  type="text"
+                  maxlength="32"
+                  pattern="[A-Za-z0-9_\-]{1,32}"
+                  placeholder="Ej. S04"
+                  class="flex-1 sm:w-28 lg:w-32 min-h-[44px] px-3 py-2 text-base font-mono uppercase bg-qp-canvas border border-qp-border-strong rounded-lg text-qp-text-primary focus:bg-qp-surface focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
+                />
+                <button
+                  id="context-session-add-btn"
+                  type="button"
+                  class="min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-lg whitespace-nowrap"
+                >
+                  Agregar
+                </button>
+              </div>
             </div>
 
             <button
@@ -694,12 +864,12 @@
           data-nav-variant="mobile"
           data-role-only="organizador"
           aria-label="Mis eventos"
-          class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-xs transition-colors"
+          class="min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] min-[360px]:text-xs transition-colors"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
           </svg>
-          <span>Eventos</span>
+          <span class="truncate max-w-full">Eventos</span>
         </button>
 
         <button
@@ -707,13 +877,13 @@
           data-nav-tab="scanner"
           data-nav-variant="mobile"
           aria-label="Escáner en puerta"
-          class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-xs transition-colors"
+          class="min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] min-[360px]:text-xs transition-colors"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75ZM6.75 16.5h.75v.75h-.75v-.75ZM16.5 6.75h.75v.75h-.75v-.75ZM13.5 13.5h.75v.75h-.75v-.75ZM13.5 19.5h.75v.75h-.75v-.75ZM19.5 13.5h.75v.75h-.75v-.75ZM19.5 19.5h.75v.75h-.75v-.75ZM16.5 16.5h.75v.75h-.75v-.75Z" />
           </svg>
-          <span>Escáner</span>
+          <span class="truncate max-w-full">Escáner</span>
         </button>
 
         <button
@@ -722,12 +892,12 @@
           data-nav-variant="mobile"
           data-role-only="organizador"
           aria-label="Registrar asistente"
-          class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-xs transition-colors"
+          class="min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] min-[360px]:text-xs transition-colors"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z" />
           </svg>
-          <span>Registrar</span>
+          <span class="truncate max-w-full">Registrar</span>
         </button>
 
         <button
@@ -736,12 +906,12 @@
           data-nav-variant="mobile"
           data-role-only="organizador"
           aria-label="Resumen e Informes"
-          class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-xs transition-colors"
+          class="min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] min-[360px]:text-xs transition-colors"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
           </svg>
-          <span>Informes</span>
+          <span class="truncate max-w-full">Informes</span>
         </button>
       </nav>
     </div>
@@ -753,10 +923,10 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="org-profile-modal-title"
-    class="hidden fixed inset-0 z-50 bg-qp-navy/60 flex items-center justify-center p-4"
+    class="hidden fixed inset-0 z-50 qp-modal-backdrop flex items-center justify-center p-4"
   >
     <div class="qp-modal-panel w-full max-w-lg bg-qp-surface border border-qp-border rounded-2xl shadow-qp-md">
-      <div class="sticky top-0 z-10 bg-qp-navy text-white px-5 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="sticky top-0 z-10 bg-qp-navy text-white px-5 sm:px-6 py-3 rounded-t-2xl flex items-center justify-between gap-3">
         <div>
           <p class="text-[11px] font-semibold uppercase tracking-wider text-qp-cyan">
             Configuración de cuenta
@@ -856,23 +1026,33 @@
           class="hidden text-sm bg-qp-danger-soft text-qp-danger-text border border-qp-danger-border rounded-xl px-3.5 py-2.5"
         ></div>
 
-        <div class="pt-2 border-t border-qp-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
-          <button
-            id="profile-register-another-btn"
-            type="button"
-            class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-primary hover:underline text-left"
-          >
-            + Registrar otra organización nueva
-          </button>
-          <button
-            type="button"
-            data-action="reset-demo"
-            class="lg:hidden min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-text-secondary hover:underline text-left"
-          >
-            Reiniciar datos de la demo
-          </button>
+        <div class="pt-2 border-t border-qp-border space-y-3">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button
+              id="profile-open-operators-btn"
+              type="button"
+              class="min-h-[44px] px-1 py-2 text-xs font-semibold text-qp-navy hover:text-qp-primary hover:underline text-left"
+            >
+              Gestionar operadores en puerta →
+            </button>
+            <button
+              id="profile-register-another-btn"
+              type="button"
+              class="min-h-[44px] px-1 py-2 text-xs font-semibold text-qp-primary hover:underline text-left"
+            >
+              + Registrar otra organización
+            </button>
+            <button
+              type="button"
+              data-action="reset-demo"
+              data-demo-only
+              class="lg:hidden min-h-[44px] px-1 py-2 text-xs font-semibold text-qp-text-secondary hover:underline text-left"
+            >
+              Reiniciar datos de la demo
+            </button>
+          </div>
 
-          <div class="flex items-center justify-end gap-2">
+          <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button
               id="profile-cancel-btn"
               type="button"
@@ -893,6 +1073,117 @@
     </div>
   </div>
 
+  <!-- Modal Gestión de Operadores en puerta (A4, solo Organizador) -->
+  <div
+    id="operators-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="operators-modal-title"
+    class="hidden fixed inset-0 z-50 qp-modal-backdrop flex items-center justify-center p-4"
+  >
+    <div class="qp-modal-panel w-full max-w-lg bg-qp-surface border border-qp-border rounded-2xl shadow-qp-md">
+      <div class="sticky top-0 z-10 bg-qp-navy text-white px-5 sm:px-6 py-3 rounded-t-2xl flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-qp-cyan">
+            Equipo de control de acceso
+          </p>
+          <h2 id="operators-modal-title" class="text-lg font-bold text-white truncate">
+            Operadores en puerta
+          </h2>
+        </div>
+        <button
+          id="operators-close-btn"
+          type="button"
+          aria-label="Cerrar gestión de operadores"
+          class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-white/80 hover:text-white hover:bg-white/10 shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-5">
+        <p class="text-xs text-qp-text-secondary leading-relaxed">
+          Los operadores solo pueden usar el <strong>Escáner en puerta</strong> para los eventos de tu organización (<span id="operators-org-id" class="font-mono font-semibold text-qp-navy">—</span>), sin acceso a correos personales, exportación ni anulación.
+        </p>
+
+        <!-- Lista de operadores actuales -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wide text-qp-text-muted">
+            Cuentas activas
+          </h3>
+          <div id="operators-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Formulario para crear nuevo operador -->
+        <form id="create-operator-form" class="pt-4 border-t border-qp-border space-y-3.5" novalidate>
+          <h3 class="text-sm font-bold text-qp-text-primary">Agregar nuevo operador</h3>
+
+          <div>
+            <label for="operator-name-input" class="block text-sm font-medium text-qp-text-primary mb-1">
+              Nombre o puesto en puerta
+            </label>
+            <input
+              id="operator-name-input"
+              type="text"
+              required
+              minlength="2"
+              maxlength="80"
+              placeholder="Ej. Portería Salón B"
+              class="w-full min-h-[44px] px-3.5 py-2 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-xl text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="operator-email-input" class="block text-sm font-medium text-qp-text-primary mb-1">
+                Correo de acceso
+              </label>
+              <input
+                id="operator-email-input"
+                type="email"
+                required
+                placeholder="puerta2@ejemplo.com"
+                class="w-full min-h-[44px] px-3.5 py-2 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-xl text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
+              />
+            </div>
+
+            <div>
+              <label for="operator-password-input" class="block text-sm font-medium text-qp-text-primary mb-1">
+                Contraseña temporal
+              </label>
+              <input
+                id="operator-password-input"
+                type="password"
+                required
+                minlength="8"
+                placeholder="Mínimo 8 caracteres"
+                class="w-full min-h-[44px] px-3.5 py-2 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-xl text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
+              />
+            </div>
+          </div>
+
+          <p data-demo-only class="text-xs text-qp-warning-text">
+            Entorno de demostración: no uses una contraseña real.
+          </p>
+
+          <div
+            id="operator-form-error"
+            role="alert"
+            class="hidden text-sm bg-qp-danger-soft text-qp-danger-text border border-qp-danger-border rounded-xl px-3.5 py-2.5"
+          ></div>
+
+          <button
+            id="operator-submit-btn"
+            type="submit"
+            class="w-full min-h-[48px] px-4 py-2.5 text-sm sm:text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl shadow-qp-xs transition-colors"
+          >
+            Crear cuenta de operador
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast de retroalimentación rápida -->
   <div
     id="staff-toast"
@@ -901,6 +1192,6 @@
     class="qp-toast hidden pointer-events-none fixed inset-x-4 mx-auto w-fit max-w-md z-50 bg-qp-navy text-white text-sm font-medium text-center px-4 py-3 rounded-xl shadow-qp-md border border-white/20"
   ></div>
 
-  <script type="module" src="js/staffApp.js?v=2.4"></script>
+  <script type="module" src="js/staffApp.js?v=2.5"></script>
 </body>
 </html>

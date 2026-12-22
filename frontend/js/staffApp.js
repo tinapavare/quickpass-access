@@ -1,7 +1,8 @@
 /**
- * QuickPass Access — Controlador principal del Panel Staff Multi-Tenant (v2.1)
+ * QuickPass Access — Controlador principal del Panel Staff Multi-Tenant (v2.2)
  * Gestiona autenticación por organización (org_id) y rol (organizador | operador),
- * catálogo aislado de eventos (GET /courses) y navegación responsiva.
+ * recuperación de contraseña (M15), gestión de operadores (A4), catálogo de eventos,
+ * manejo de sesión expirada/sin conexión (A2) y navegación responsiva.
  */
 
 import {
@@ -12,23 +13,29 @@ import {
   clearAuthSession,
   getActiveContextForOrg,
   saveActiveContextForOrg,
-} from './config.js?v=2.4';
-import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.4';
+} from './config.js?v=2.5';
+import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.5';
 import {
   listCourses,
+  addCourseSession,
   registerOrganization,
+  getOrganizationProfile,
   updateOrganizationProfile,
-} from './api.js?v=2.4';
-import { initPwaSupport } from './pwa.js?v=2.4';
-import { openModal, closeModal, confirmDialog } from './ui.js?v=2.4';
-import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.4';
+  listOperators,
+  createOperator,
+  requestPasswordReset,
+  confirmPasswordReset,
+} from './api.js?v=2.5';
+import { initPwaSupport } from './pwa.js?v=2.5';
+import { esc, openModal, closeModal, confirmDialog } from './ui.js?v=2.5';
+import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.5';
 import {
   initScannerView,
   refreshScannerView,
   stopScannerCamera,
-} from './scannerView.js?v=2.4';
-import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.4';
-import { initReportsView, refreshReportsView } from './reportsView.js?v=2.4';
+} from './scannerView.js?v=2.5';
+import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.5';
+import { initReportsView, refreshReportsView } from './reportsView.js?v=2.5';
 
 const TAB_KEYS = ['courses', 'scanner', 'register', 'reports'];
 const ORGANIZER_ONLY_TABS = new Set(['courses', 'register', 'reports']);
@@ -40,8 +47,9 @@ let coursesLoadFailed = false;
 let scannerInitialized = false;
 let organizerViewsInitialized = false;
 let toastTimer = null;
+let recoveryEmailPending = '';
 
-// Referencias DOM
+// Referencias DOM — Auth
 const loginView = document.getElementById('login-view');
 const appShell = document.getElementById('staff-app-shell');
 const loginForm = document.getElementById('staff-login-form');
@@ -51,7 +59,9 @@ const togglePasswordBtn = document.getElementById('toggle-password-btn');
 const eyeOpenIcon = document.getElementById('eye-open-icon');
 const eyeClosedIcon = document.getElementById('eye-closed-icon');
 const demoAccountBtns = document.querySelectorAll('[data-demo-account]');
+const demoOnlyEls = document.querySelectorAll('[data-demo-only]');
 const loginErrorBox = document.getElementById('login-error');
+const sessionExpiredBanner = document.getElementById('session-expired-banner');
 
 const authCardTitle = document.getElementById('auth-card-title');
 const authCardSubtitle = document.getElementById('auth-card-subtitle');
@@ -59,15 +69,32 @@ const authTabLoginBtn = document.getElementById('auth-tab-login');
 const authTabSignupBtn = document.getElementById('auth-tab-signup');
 const authPanelLogin = document.getElementById('auth-panel-login');
 const authPanelSignup = document.getElementById('auth-panel-signup');
+const authPanelRecovery = document.getElementById('auth-panel-recovery');
+
 const signupForm = document.getElementById('staff-signup-form');
 const signupOrgNameInput = document.getElementById('signup-org-name');
 const signupOrganizerNameInput = document.getElementById('signup-organizer-name');
 const signupOrgTypeSelect = document.getElementById('signup-org-type');
 const signupEmailInput = document.getElementById('signup-email');
 const signupPasswordInput = document.getElementById('signup-password');
+const signupPrivacyCheckbox = document.getElementById('signup-privacy-accepted');
 const signupErrorBox = document.getElementById('signup-error');
 const signupSubmitBtn = document.getElementById('signup-submit-btn');
 
+const forgotPasswordBtn = document.getElementById('forgot-password-btn');
+const recoveryRequestForm = document.getElementById('recovery-request-form');
+const recoveryEmailInput = document.getElementById('recovery-email');
+const recoveryRequestError = document.getElementById('recovery-request-error');
+const recoveryRequestBtn = document.getElementById('recovery-request-btn');
+const recoveryConfirmForm = document.getElementById('recovery-confirm-form');
+const recoveryInfoBanner = document.getElementById('recovery-info-banner');
+const recoveryCodeInput = document.getElementById('recovery-code');
+const recoveryNewPasswordInput = document.getElementById('recovery-new-password');
+const recoveryConfirmError = document.getElementById('recovery-confirm-error');
+const recoveryConfirmBtn = document.getElementById('recovery-confirm-btn');
+const recoveryBackBtn = document.getElementById('recovery-back-btn');
+
+// Referencias DOM — Perfil & Operadores
 const openProfileBtns = document.querySelectorAll('[data-action="open-profile"]');
 const profileModal = document.getElementById('org-profile-modal');
 const profileForm = document.getElementById('org-profile-form');
@@ -82,7 +109,21 @@ const profileContactPhoneInput = document.getElementById('profile-contact-phone'
 const profileErrorBox = document.getElementById('profile-error');
 const profileSaveBtn = document.getElementById('profile-save-btn');
 const profileRegisterAnotherBtn = document.getElementById('profile-register-another-btn');
+const profileOpenOperatorsBtn = document.getElementById('profile-open-operators-btn');
 
+const openOperatorsBtns = document.querySelectorAll('[data-action="open-operators"]');
+const operatorsModal = document.getElementById('operators-modal');
+const operatorsCloseBtn = document.getElementById('operators-close-btn');
+const operatorsOrgIdEl = document.getElementById('operators-org-id');
+const operatorsListEl = document.getElementById('operators-list');
+const createOperatorForm = document.getElementById('create-operator-form');
+const operatorNameInput = document.getElementById('operator-name-input');
+const operatorEmailInput = document.getElementById('operator-email-input');
+const operatorPasswordInput = document.getElementById('operator-password-input');
+const operatorFormError = document.getElementById('operator-form-error');
+const operatorSubmitBtn = document.getElementById('operator-submit-btn');
+
+// Referencias DOM — Shell
 const sidebarOrgId = document.getElementById('sidebar-org-id');
 const sidebarOrgName = document.getElementById('sidebar-org-name');
 const sidebarOrganizerName = document.getElementById('sidebar-organizer-name');
@@ -96,7 +137,9 @@ const mainColumn = document.getElementById('staff-main-column');
 
 const courseSelect = document.getElementById('context-course-select');
 const sessionSelect = document.getElementById('context-session-select');
+const customSessionWrap = document.getElementById('context-session-custom-wrap');
 const customSessionInput = document.getElementById('context-session-custom');
+const customSessionAddBtn = document.getElementById('context-session-add-btn');
 const newCourseShortcutBtn = document.getElementById('new-course-shortcut-btn');
 const resetDemoBtns = document.querySelectorAll('[data-action="reset-demo"]');
 const connectionBanner = document.getElementById('connection-banner');
@@ -112,12 +155,33 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastEl.classList.add('hidden');
-  }, 2500);
+  }, 2600);
+}
+
+/**
+ * A10: Oculta todos los controles, cuentas y textos de la maqueta cuando USE_MOCK_API = false.
+ */
+function syncDemoOnlyVisibility() {
+  demoOnlyEls.forEach((el) => {
+    if (!CONFIG.USE_MOCK_API) {
+      el.classList.add('hidden');
+    }
+  });
+}
+
+function setSessionExpiredBanner(message) {
+  if (!sessionExpiredBanner) return;
+  if (!message) {
+    sessionExpiredBanner.textContent = '';
+    sessionExpiredBanner.classList.add('hidden');
+  } else {
+    sessionExpiredBanner.textContent = message;
+    sessionExpiredBanner.classList.remove('hidden');
+  }
 }
 
 /**
  * Actualiza los encabezados de organización y visibilidad de controles según el rol RBAC.
- * @param {Object} session
  */
 function applyTenantAndRoleUi(session) {
   const isOrganizer = session.role === 'organizador';
@@ -137,6 +201,10 @@ function applyTenantAndRoleUi(session) {
   if (mobileOrgName) mobileOrgName.textContent = session.org_name || session.org_id;
 
   organizerOnlyEls.forEach((el) => {
+    if (!CONFIG.USE_MOCK_API && el.hasAttribute('data-demo-only')) {
+      el.classList.add('hidden');
+      return;
+    }
     el.classList.toggle('hidden', !isOrganizer);
   });
 
@@ -169,7 +237,8 @@ function renderContextSelectors() {
       for (const c of orgCourses) {
         const opt = document.createElement('option');
         opt.value = c.course_id;
-        opt.textContent = `${c.course_name} (${c.course_id})`;
+        const suffix = c.status === 'archivado' ? ' [Archivado]' : '';
+        opt.textContent = `${c.course_name} (${c.course_id})${suffix}`;
         courseSelect.appendChild(opt);
       }
       if (currentContext.course_id) {
@@ -184,7 +253,7 @@ function renderContextSelectors() {
       ? activeCourse.sessions
       : ['S01'];
 
-  if (sessionSelect && customSessionInput) {
+  if (sessionSelect && customSessionWrap && customSessionInput) {
     sessionSelect.innerHTML = '';
     for (const sid of declaredSessions) {
       const opt = document.createElement('option');
@@ -193,26 +262,21 @@ function renderContextSelectors() {
       sessionSelect.appendChild(opt);
     }
 
-    if (isOrganizer) {
+    if (isOrganizer && activeCourse && activeCourse.status !== 'archivado') {
       const customOpt = document.createElement('option');
       customOpt.value = '__custom__';
-      customOpt.textContent = 'Nueva…';
+      customOpt.textContent = '+ Nueva…';
       sessionSelect.appendChild(customOpt);
     }
 
     if (declaredSessions.includes(currentContext.session_id)) {
       sessionSelect.value = currentContext.session_id;
-      customSessionInput.classList.add('hidden');
-      customSessionInput.value = '';
-    } else if (isOrganizer && currentContext.session_id) {
-      sessionSelect.value = '__custom__';
-      customSessionInput.classList.remove('hidden');
-      customSessionInput.value = currentContext.session_id;
     } else {
       currentContext.session_id = declaredSessions[0];
       sessionSelect.value = currentContext.session_id;
-      customSessionInput.classList.add('hidden');
     }
+    customSessionWrap.classList.add('hidden');
+    customSessionInput.value = '';
   }
 }
 
@@ -228,14 +292,14 @@ async function syncOrgCoursesAndContext() {
     orgCourses = Array.isArray(res.courses) ? res.courses : [];
     coursesLoadFailed = false;
   } catch {
-    // Conservar los últimos eventos válidos: un fallo de red no significa que no existan
     coursesLoadFailed = true;
   }
 
-  const firstCourseId = orgCourses[0]?.course_id || '';
-  const saved = getActiveContextForOrg(session.org_id, firstCourseId);
+  const activeList = orgCourses.filter((c) => c.status !== 'archivado');
+  const defaultCourse = activeList[0] || orgCourses[0] || null;
+  const saved = getActiveContextForOrg(session.org_id, defaultCourse?.course_id || '');
   const validCourse =
-    orgCourses.find((c) => c.course_id === saved.course_id) || orgCourses[0] || null;
+    orgCourses.find((c) => c.course_id === saved.course_id) || defaultCourse;
 
   if (validCourse) {
     const validSession = validCourse.sessions.includes(saved.session_id)
@@ -261,7 +325,7 @@ function updateContext(patch) {
     const targetCourse = orgCourses.find((c) => c.course_id === patch.course_id);
     currentContext.course_id = patch.course_id;
     currentContext.session_id =
-      targetCourse?.sessions?.[0] || patch.session_id || CONFIG.DEFAULT_SESSION_ID;
+      patch.session_id || targetCourse?.sessions?.[0] || CONFIG.DEFAULT_SESSION_ID;
   } else if (patch.session_id) {
     currentContext.session_id = String(patch.session_id).trim().toUpperCase();
   }
@@ -275,7 +339,6 @@ function notifyActiveRoleViews() {
   const session = getAuthSession();
   if (!session) return;
 
-  // Solo la pestaña visible consulta datos; las demás se actualizan al abrirlas
   const snapshot = { ...currentContext };
   if (activeTab === 'scanner') refreshScannerView(snapshot);
   if (session.role !== 'organizador' || !organizerViewsInitialized) return;
@@ -367,6 +430,13 @@ function ensureViewsForRole(session) {
           showToast(`Evento activo: ${courseId}`);
         }
       },
+      onCourseUpdated: async (toastMsg, nextCtx = null) => {
+        await syncOrgCoursesAndContext();
+        if (nextCtx) updateContext(nextCtx);
+        else notifyActiveRoleViews();
+        if (toastMsg) showToast(toastMsg);
+      },
+      onOpenOperators: () => openOperatorsModal(),
     });
 
     initRegisterView({
@@ -401,13 +471,24 @@ async function renderAuthState() {
   }
 
   if (isAuthenticated) {
-    loadMockCourses();
-    loadMockTickets();
-    applyTenantAndRoleUi(session);
+    setSessionExpiredBanner('');
+    if (CONFIG.USE_MOCK_API) {
+      loadMockCourses();
+      loadMockTickets();
+    } else {
+      // A5: sincronizar perfil actualizado al recargar en modo AWS real
+      try {
+        await getOrganizationProfile();
+      } catch {
+        // Mantener los datos locales de sesión si aún no responde
+      }
+    }
+    const freshSession = getAuthSession() || session;
+    applyTenantAndRoleUi(freshSession);
     await syncOrgCoursesAndContext();
-    ensureViewsForRole(session);
+    ensureViewsForRole(freshSession);
     const defaultTab =
-      session.role === 'organizador'
+      freshSession.role === 'organizador'
         ? orgCourses.length === 0 && !coursesLoadFailed
           ? 'courses'
           : activeTab
@@ -439,36 +520,43 @@ function setSignupError(message) {
 }
 
 /**
- * Alterna entre las pestañas "Iniciar sesión" y "Registrarse" con jerarquía visual marcada.
- * @param {'login' | 'signup'} mode
+ * Alterna entre "Iniciar sesión", "Registrarse" y "Recuperar contraseña" (M15).
+ * @param {'login' | 'signup' | 'recovery'} mode
  */
 function setAuthMode(mode) {
   const isSignup = mode === 'signup';
+  const isRecovery = mode === 'recovery';
   setLoginError('');
   setSignupError('');
 
-  authPanelLogin?.classList.toggle('hidden', isSignup);
+  authPanelLogin?.classList.toggle('hidden', isSignup || isRecovery);
   authPanelSignup?.classList.toggle('hidden', !isSignup);
+  authPanelRecovery?.classList.toggle('hidden', !isRecovery);
 
   if (authCardTitle) {
-    authCardTitle.textContent = isSignup
-      ? 'Registrar nueva organización'
-      : 'Iniciar sesión';
+    authCardTitle.textContent = isRecovery
+      ? 'Recuperar contraseña'
+      : isSignup
+        ? 'Registrar nueva organización'
+        : 'Iniciar sesión';
   }
   if (authCardSubtitle) {
-    authCardSubtitle.textContent = isSignup
-      ? 'Crea tu espacio aislado para gestionar tus clases, talleres o eventos.'
-      : 'Ingresa a tu panel de eventos, escáner QR e informes de asistencia.';
+    authCardSubtitle.textContent = isRecovery
+      ? 'Restablece tu acceso con un código de verificación.'
+      : isSignup
+        ? 'Crea tu espacio aislado para gestionar tus clases, talleres o eventos.'
+        : 'Ingresa a tu panel de eventos, escáner QR e informes de asistencia.';
   }
 
   if (authTabLoginBtn && authTabSignupBtn) {
-    authTabLoginBtn.setAttribute('aria-selected', String(!isSignup));
+    const loginSelected = !isSignup;
+    authTabLoginBtn.setAttribute('aria-selected', String(loginSelected));
     authTabSignupBtn.setAttribute('aria-selected', String(isSignup));
 
-    authTabLoginBtn.classList.toggle('bg-qp-navy', !isSignup);
-    authTabLoginBtn.classList.toggle('text-white', !isSignup);
-    authTabLoginBtn.classList.toggle('shadow-qp-sm', !isSignup);
-    authTabLoginBtn.classList.toggle('text-qp-text-secondary', isSignup);
+    authTabLoginBtn.classList.toggle('bg-qp-navy', loginSelected);
+    authTabLoginBtn.classList.toggle('text-white', loginSelected);
+    authTabLoginBtn.classList.toggle('shadow-qp-sm', loginSelected);
+    authTabLoginBtn.classList.toggle('text-qp-text-secondary', !loginSelected);
 
     authTabSignupBtn.classList.toggle('bg-qp-navy', isSignup);
     authTabSignupBtn.classList.toggle('text-white', isSignup);
@@ -483,6 +571,100 @@ authTabSignupBtn?.addEventListener('click', () => {
   signupOrgNameInput?.focus();
 });
 
+// =============================================================================
+// Recuperación de contraseña (M15)
+// =============================================================================
+
+forgotPasswordBtn?.addEventListener('click', () => {
+  recoveryRequestForm?.classList.remove('hidden');
+  recoveryConfirmForm?.classList.add('hidden');
+  recoveryRequestError?.classList.add('hidden');
+  recoveryConfirmError?.classList.add('hidden');
+  if (recoveryEmailInput && emailInput?.value) {
+    recoveryEmailInput.value = emailInput.value.trim();
+  }
+  setAuthMode('recovery');
+  recoveryEmailInput?.focus();
+});
+
+recoveryBackBtn?.addEventListener('click', () => {
+  setAuthMode('login');
+  emailInput?.focus();
+});
+
+recoveryRequestForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  recoveryRequestError?.classList.add('hidden');
+  const email = String(recoveryEmailInput?.value || '').trim().toLowerCase();
+
+  if (recoveryRequestBtn) {
+    recoveryRequestBtn.disabled = true;
+    recoveryRequestBtn.textContent = 'Enviando código…';
+  }
+
+  try {
+    const res = await requestPasswordReset(email);
+    recoveryEmailPending = email;
+    recoveryRequestForm.classList.add('hidden');
+    recoveryConfirmForm?.classList.remove('hidden');
+    if (recoveryInfoBanner) {
+      recoveryInfoBanner.textContent = res.demo_code
+        ? `Si la cuenta existe, enviamos un código de verificación a ${email}. Código simulado para pruebas: ${res.demo_code}`
+        : `Si existe una cuenta asociada a ${email}, recibirás un código de 6 dígitos en tu correo.`;
+    }
+    recoveryCodeInput?.focus();
+  } catch (err) {
+    if (recoveryRequestError) {
+      recoveryRequestError.textContent = err?.message || 'No se pudo enviar el código.';
+      recoveryRequestError.classList.remove('hidden');
+    }
+  } finally {
+    if (recoveryRequestBtn) {
+      recoveryRequestBtn.disabled = false;
+      recoveryRequestBtn.textContent = 'Enviar código de verificación';
+    }
+  }
+});
+
+recoveryConfirmForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  recoveryConfirmError?.classList.add('hidden');
+
+  if (recoveryConfirmBtn) {
+    recoveryConfirmBtn.disabled = true;
+    recoveryConfirmBtn.textContent = 'Guardando…';
+  }
+
+  try {
+    await confirmPasswordReset({
+      email: recoveryEmailPending,
+      code: recoveryCodeInput?.value || '',
+      new_password: recoveryNewPasswordInput?.value || '',
+    });
+    recoveryConfirmForm.reset();
+    recoveryRequestForm?.reset();
+    setAuthMode('login');
+    if (emailInput) emailInput.value = recoveryEmailPending;
+    setSessionExpiredBanner('');
+    showToast('Contraseña actualizada. Inicia sesión con tu nueva clave.');
+    passwordInput?.focus();
+  } catch (err) {
+    if (recoveryConfirmError) {
+      recoveryConfirmError.textContent = err?.message || 'No se pudo actualizar la contraseña.';
+      recoveryConfirmError.classList.remove('hidden');
+    }
+  } finally {
+    if (recoveryConfirmBtn) {
+      recoveryConfirmBtn.disabled = false;
+      recoveryConfirmBtn.textContent = 'Guardar nueva contraseña';
+    }
+  }
+});
+
+// =============================================================================
+// Registro de nueva organización
+// =============================================================================
+
 if (signupForm) {
   signupForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -493,6 +675,13 @@ if (signupForm) {
     const orgType = String(signupOrgTypeSelect?.value || 'clases').trim();
     const email = String(signupEmailInput?.value || '').trim().toLowerCase();
     const password = String(signupPasswordInput?.value || '');
+    const privacyAccepted = Boolean(signupPrivacyCheckbox?.checked);
+
+    if (!privacyAccepted) {
+      setSignupError('Debes aceptar el aviso de privacidad (Habeas Data) para crear tu cuenta.');
+      signupPrivacyCheckbox?.focus();
+      return;
+    }
 
     if (signupSubmitBtn) {
       signupSubmitBtn.disabled = true;
@@ -506,7 +695,16 @@ if (signupForm) {
         org_type: orgType,
         email,
         password,
+        privacy_accepted: true,
       });
+
+      if (!CONFIG.USE_MOCK_API) {
+        signupForm.reset();
+        setAuthMode('login');
+        if (emailInput) emailInput.value = created.email;
+        showToast('Organización creada. Inicia sesión con tus credenciales.');
+        return;
+      }
 
       saveAuthSession({
         token: `demo-id-jwt-${created.org_id}-${Date.now()}`,
@@ -581,7 +779,7 @@ if (loginForm) {
     }
 
     if (CONFIG.USE_MOCK_API) {
-      const matched = authenticateDemoAccount(email, password);
+      const matched = await authenticateDemoAccount(email, password);
       if (!matched) {
         setLoginError(
           'Correo o contraseña incorrectos. En la maqueta puedes usar uno de los 3 perfiles de abajo.'
@@ -609,10 +807,24 @@ if (loginForm) {
     }
 
     setLoginError(
-      'El inicio de sesión con Amazon Cognito aún no está configurado en config.js.'
+      'El inicio de sesión con Amazon Cognito se activará al conectar js/auth.js con tu User Pool.'
     );
   });
 }
+
+// A2: Manejo global de sesión expirada (401) conservando evento y sesión activos
+window.addEventListener('qp:auth-expired', (event) => {
+  const msg =
+    event?.detail?.message ||
+    'Tu sesión venció. Inicia sesión de nuevo; conservamos tu evento y sesión activos.';
+  stopScannerCamera();
+  closeProfileModal();
+  closeOperatorsModal();
+  clearAuthSession();
+  setAuthMode('login');
+  setSessionExpiredBanner(msg);
+  renderAuthState();
+});
 
 // =============================================================================
 // Eventos del Shell Autenticado
@@ -627,8 +839,11 @@ navButtons.forEach((btn) => {
 logoutButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     stopScannerCamera();
+    closeProfileModal();
+    closeOperatorsModal();
     clearAuthSession();
     setLoginError('');
+    setSessionExpiredBanner('');
     setAuthMode('login');
     renderAuthState();
   });
@@ -642,28 +857,38 @@ if (courseSelect) {
   });
 }
 
-if (sessionSelect && customSessionInput) {
+async function commitCustomSession() {
+  if (!customSessionInput || !currentContext.course_id) return;
+  const val = customSessionInput.value.trim().toUpperCase();
+  if (!val) return;
+  if (!/^[A-Z0-9_-]{1,32}$/.test(val)) {
+    showToast('La sesión solo admite letras, números y guiones.');
+    return;
+  }
+
+  try {
+    await addCourseSession(currentContext.course_id, val);
+    await syncOrgCoursesAndContext();
+    updateContext({ session_id: val });
+    showToast(`Sesión ${val} agregada a ${currentContext.course_id}.`);
+  } catch (err) {
+    showToast(err?.message || 'No se pudo agregar la sesión.');
+  }
+}
+
+if (sessionSelect && customSessionWrap && customSessionInput) {
   sessionSelect.addEventListener('change', () => {
     if (sessionSelect.value === '__custom__') {
-      customSessionInput.classList.remove('hidden');
+      customSessionWrap.classList.remove('hidden');
       customSessionInput.value = '';
       customSessionInput.focus();
     } else {
-      customSessionInput.classList.add('hidden');
+      customSessionWrap.classList.add('hidden');
       updateContext({ session_id: sessionSelect.value });
     }
   });
 
-  const commitCustomSession = () => {
-    const val = customSessionInput.value.trim().toUpperCase();
-    if (!val || val === currentContext.session_id) return;
-    if (!/^[A-Z0-9_-]{1,32}$/.test(val)) {
-      showToast('La sesión solo admite letras, números y guiones.');
-      return;
-    }
-    updateContext({ session_id: val });
-  };
-  customSessionInput.addEventListener('change', commitCustomSession);
+  customSessionAddBtn?.addEventListener('click', commitCustomSession);
   customSessionInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -697,9 +922,16 @@ resetDemoBtns.forEach((btn) => {
   });
 });
 
-// Aviso de conexión
+// A2: Aviso de conexión y restablecimiento
+let wasOffline = !navigator.onLine;
 function syncConnectionBanner() {
-  connectionBanner?.classList.toggle('hidden', navigator.onLine);
+  const online = navigator.onLine;
+  connectionBanner?.classList.toggle('hidden', online);
+  if (online && wasOffline) {
+    showToast('Conexión restablecida.');
+    notifyActiveRoleViews();
+  }
+  wasOffline = !online;
 }
 window.addEventListener('online', syncConnectionBanner);
 window.addEventListener('offline', syncConnectionBanner);
@@ -736,6 +968,11 @@ profileCloseBtn?.addEventListener('click', closeProfileModal);
 profileCancelBtn?.addEventListener('click', closeProfileModal);
 profileModal?.addEventListener('click', (event) => {
   if (event.target === profileModal) closeProfileModal();
+});
+
+profileOpenOperatorsBtn?.addEventListener('click', () => {
+  closeProfileModal();
+  openOperatorsModal();
 });
 
 profileRegisterAnotherBtn?.addEventListener('click', () => {
@@ -781,6 +1018,109 @@ profileForm?.addEventListener('submit', async (event) => {
   }
 });
 
+// =============================================================================
+// Modal Gestión de Operadores en puerta (A4, solo Organizador)
+// =============================================================================
+
+async function renderOperatorsList() {
+  if (!operatorsListEl) return;
+  operatorsListEl.innerHTML =
+    '<p class="text-xs text-qp-text-secondary py-2">Cargando operadores…</p>';
+
+  try {
+    const res = await listOperators();
+    const ops = Array.isArray(res.operators) ? res.operators : [];
+    if (ops.length === 0) {
+      operatorsListEl.innerHTML = `
+        <div class="bg-qp-canvas border border-dashed border-qp-border-strong rounded-xl p-4 text-center">
+          <p class="text-xs text-qp-text-secondary">Aún no tienes operadores en puerta. Crea el primero abajo para delegar el escaneo sin compartir datos personales.</p>
+        </div>
+      `;
+      return;
+    }
+
+    operatorsListEl.innerHTML = ops
+      .map(
+        (op) => `
+          <div class="bg-qp-canvas border border-qp-border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-qp-text-primary truncate">${esc(op.display_name)}</p>
+              <p class="text-xs font-mono text-qp-text-secondary truncate">${esc(op.email)}</p>
+            </div>
+            <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-qp-primary-soft text-qp-primary border border-qp-primary-border">
+              Operador
+            </span>
+          </div>
+        `
+      )
+      .join('');
+  } catch (err) {
+    operatorsListEl.innerHTML = `
+      <p class="text-xs text-qp-danger-text bg-qp-danger-soft border border-qp-danger-border rounded-xl p-3">
+        ${esc(err?.message || 'No se pudieron cargar los operadores.')}
+      </p>
+    `;
+  }
+}
+
+function openOperatorsModal() {
+  const session = getAuthSession();
+  if (!session || session.role !== 'organizador' || !operatorsModal) return;
+  if (operatorsOrgIdEl) operatorsOrgIdEl.textContent = session.org_id;
+  if (operatorFormError) operatorFormError.classList.add('hidden');
+  openModal(operatorsModal, { onDismiss: closeOperatorsModal });
+  renderOperatorsList();
+}
+
+function closeOperatorsModal() {
+  if (operatorsModal) closeModal(operatorsModal);
+}
+
+openOperatorsBtns.forEach((btn) => {
+  btn.addEventListener('click', openOperatorsModal);
+});
+
+operatorsCloseBtn?.addEventListener('click', closeOperatorsModal);
+operatorsModal?.addEventListener('click', (event) => {
+  if (event.target === operatorsModal) closeOperatorsModal();
+});
+
+createOperatorForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (operatorFormError) operatorFormError.classList.add('hidden');
+
+  if (operatorSubmitBtn) {
+    operatorSubmitBtn.disabled = true;
+    operatorSubmitBtn.textContent = 'Creando operador…';
+  }
+
+  try {
+    const created = await createOperator({
+      display_name: operatorNameInput?.value || '',
+      email: operatorEmailInput?.value || '',
+      temporary_password: operatorPasswordInput?.value || '',
+    });
+    createOperatorForm.reset();
+    await renderOperatorsList();
+    showToast(`Operador ${created.display_name} creado (${created.email}).`);
+  } catch (err) {
+    if (operatorFormError) {
+      operatorFormError.textContent = err?.message || 'No se pudo crear el operador.';
+      operatorFormError.classList.remove('hidden');
+    }
+  } finally {
+    if (operatorSubmitBtn) {
+      operatorSubmitBtn.disabled = false;
+      operatorSubmitBtn.textContent = 'Crear cuenta de operador';
+    }
+  }
+});
+
+// =============================================================================
+// Arranque inicial
+// =============================================================================
+
+syncDemoOnlyVisibility();
 initPwaSupport();
 
 const initialUrlParams = new URLSearchParams(window.location.search);

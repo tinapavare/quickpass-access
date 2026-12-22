@@ -6,14 +6,14 @@
  *   botón "Copiar enlace del pase" ("¡Copiado!") y "Descargar QR (PNG)"
  */
 
-import { registerTicket } from './api.js?v=2.4';
-import { renderQr, downloadQrPng } from './qr.js?v=2.4';
+import { registerTicket } from './api.js?v=2.5';
+import { renderQr, downloadQrPng } from './qr.js?v=2.5';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.4';
+} from './share.js?v=2.5';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
@@ -126,6 +126,30 @@ function buildRegisterMarkup(container) {
             <p class="text-xs text-qp-text-secondary mt-1.5">
               Usa siempre el mismo dato para reunir la asistencia de la persona en todas las sesiones.
             </p>
+          </div>
+
+          <!-- Aviso de privacidad y autorización Habeas Data (M13) -->
+          <div class="bg-qp-canvas border border-qp-border rounded-xl p-3 space-y-2">
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                id="reg-privacy-accepted"
+                data-el="privacy-checkbox"
+                type="checkbox"
+                required
+                class="mt-0.5 w-5 h-5 shrink-0 rounded border-qp-border-strong text-qp-primary focus:ring-qp-primary"
+              />
+              <span class="text-xs text-qp-text-secondary leading-relaxed">
+                Confirmo que cuento con la autorización del asistente para registrar su nombre e identificador únicamente con fines de control de acceso y asistencia (Habeas Data).
+              </span>
+            </label>
+            <details class="text-xs text-qp-text-muted pl-7">
+              <summary class="cursor-pointer font-semibold text-qp-primary hover:underline">
+                Ver aviso de privacidad y retención
+              </summary>
+              <p class="mt-1 leading-relaxed">
+                Los datos se almacenan aislados por organización en AWS DynamoDB. El pase público nunca muestra correos ni documentos; el operador en puerta solo ve el nombre al validar. Los registros se conservan mientras el evento esté activo o hasta su depuración programada (TTL).
+              </p>
+            </details>
           </div>
 
           <!-- Alerta de error / duplicado (409 DUPLICATE_ENROLLMENT) -->
@@ -322,6 +346,7 @@ function buildRegisterMarkup(container) {
     form: container.querySelector('[data-el="register-form"]'),
     nameInput: container.querySelector('[data-el="name-input"]'),
     idInput: container.querySelector('[data-el="id-input"]'),
+    privacyCheckbox: container.querySelector('[data-el="privacy-checkbox"]'),
     errorBox: container.querySelector('[data-el="error-box"]'),
     errorTitle: container.querySelector('[data-el="error-title"]'),
     errorMessage: container.querySelector('[data-el="error-message"]'),
@@ -479,6 +504,16 @@ async function handleSubmit(event) {
     return;
   }
 
+  if (!els.privacyCheckbox?.checked) {
+    showError({
+      title: 'Autorización requerida',
+      message: 'Confirma la autorización de tratamiento de datos (Habeas Data) antes de emitir el pase.',
+      variant: 'warning',
+    });
+    els.privacyCheckbox?.focus();
+    return;
+  }
+
   els.submitBtn.disabled = true;
   els.submitBtn.textContent = 'Generando pase…';
 
@@ -488,6 +523,7 @@ async function handleSubmit(event) {
       session_id: context.session_id,
       attendee_name: attendeeName,
       attendee_id: attendeeId,
+      privacy_accepted: true,
     });
 
     showCreatedTicket(created);

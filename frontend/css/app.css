@@ -1,5 +1,5 @@
 /* ==========================================================================
-   QuickPass Access — Ajustes responsive y de interacción
+   QuickPass Access — Ajustes responsive y de interacción (v2.5)
    Solo consume variables de tokens.css. No define colores nuevos.
    ========================================================================== */
 
@@ -9,14 +9,20 @@
   --qp-nav-h: calc(var(--qp-nav-bottom-height) + var(--qp-safe-bottom));
 }
 
+/* Prevenir desplazamiento horizontal accidental en móviles angostos (320-390px) */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Zonas seguras (notch / barra de gestos) cuando la app está instalada */
 .qp-safe-top { padding-top: var(--qp-safe-top); }
 .qp-bottom-nav { height: var(--qp-nav-h); padding-bottom: var(--qp-safe-bottom); }
-.qp-main-with-nav { padding-bottom: calc(var(--qp-nav-h) + 1rem); }
+.qp-main-with-nav { padding-bottom: calc(var(--qp-nav-h) + 2rem); }
 .qp-toast { bottom: calc(var(--qp-nav-h) + 0.75rem); }
 
 @media (min-width: 1024px) {
-  .qp-main-with-nav { padding-bottom: 2rem; }
+  .qp-main-with-nav { padding-bottom: 2.5rem; }
   .qp-toast { bottom: 1.5rem; }
 }
 
@@ -27,11 +33,27 @@
 }
 .bg-qp-navy :focus-visible { outline-color: var(--qp-accent-cyan); }
 
+/* QR siempre contenido dentro de pantallas angostas (320px+) sin desbordar */
+.qp-qr-frame {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.qp-qr-frame [data-qr-inner],
+.qp-qr-frame canvas,
+.qp-qr-frame img {
+  max-width: 100%;
+  height: auto !important;
+}
+
 /* Enlace ?ticket=…: el pase es lo primero, sin mostrar antes la portada */
 .qp-has-ticket #consultar { display: none; }
 .qp-has-ticket #ticket-result-section { margin-top: 0 !important; }
 
-/* Ventanas modales: nunca más altas que la pantalla */
+/* Ventanas modales: fondo atenuado real (Tailwind /60 no aplica sobre var()) */
+.qp-modal-backdrop {
+  background: rgba(11, 31, 58, 0.6);
+  backdrop-filter: blur(2px);
+}
 .qp-modal-panel {
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
@@ -92,7 +114,7 @@ thead .qp-sticky-col { background: var(--qp-bg-subtle); }
 /* Celular en horizontal: menos cromo, más cámara */
 @media (max-height: 500px) and (max-width: 1023px) {
   :root { --qp-nav-bottom-height: 3rem; }
-  .qp-bottom-nav button { flex-direction: row; gap: 0.5rem; }
+  .qp-bottom-nav button { flex-direction: row; gap: 0.35rem; }
   .qp-result { flex-direction: row; flex-wrap: wrap; text-align: left; gap: 1.25rem; }
   .qp-result-icon { width: 4.5rem; height: 4.5rem; font-size: 2.5rem; }
   .qp-scan-grid.grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

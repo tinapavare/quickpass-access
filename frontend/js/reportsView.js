@@ -9,22 +9,22 @@
  * - Bloque inferior: Cursos recientes en este dispositivo (1 clic)
  */
 
-import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.4';
-import { getAuthSession } from './config.js?v=2.4';
-import { esc, openModal, closeModal } from './ui.js?v=2.4';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.4';
+import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.5';
+import { getAuthSession } from './config.js?v=2.5';
+import { esc, openModal, closeModal } from './ui.js?v=2.5';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.5';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.4';
+} from './share.js?v=2.5';
 import {
   exportSessionCsv,
   exportCourseCsv,
   downloadSessionPdf,
   downloadCoursePdf,
-} from './reportExporter.js?v=2.4';
+} from './reportExporter.js?v=2.5';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
@@ -82,7 +82,7 @@ function buildReportsMarkup(container) {
             type="button"
             role="tab"
             data-el="mode-session-btn"
-            class="min-h-[44px] px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors"
+            class="min-h-[44px] px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
           >
             Sesión <span data-el="mode-session-label" class="font-mono">S01</span>
           </button>
@@ -90,18 +90,18 @@ function buildReportsMarkup(container) {
             type="button"
             role="tab"
             data-el="mode-consolidated-btn"
-            class="min-h-[44px] px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors"
+            class="min-h-[44px] px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
           >
             Todo el curso
           </button>
         </div>
 
         <!-- Botones fijos de acción principal -->
-        <div class="grid grid-cols-2 sm:flex gap-2.5 w-full lg:w-auto">
+        <div class="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex gap-2.5 w-full lg:w-auto">
           <button
             type="button"
             data-el="download-pdf-btn"
-            class="min-h-[44px] px-3 sm:px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover active:bg-qp-primary-active rounded-xl shadow-qp-xs transition-colors"
+            class="min-h-[44px] px-3 sm:px-4 py-2.5 inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover active:bg-qp-primary-active rounded-xl shadow-qp-xs transition-colors whitespace-nowrap"
           >
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m.75 12 3 3m0 0 3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
@@ -112,7 +112,7 @@ function buildReportsMarkup(container) {
           <button
             type="button"
             data-el="export-csv-btn"
-            class="min-h-[44px] px-3 sm:px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-qp-navy bg-qp-surface hover:bg-qp-subtle border border-qp-border-strong rounded-xl transition-colors"
+            class="min-h-[44px] px-3 sm:px-4 py-2.5 inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold text-qp-navy bg-qp-surface hover:bg-qp-subtle border border-qp-border-strong rounded-xl transition-colors whitespace-nowrap"
           >
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -341,10 +341,10 @@ function buildReportsMarkup(container) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-modal-title"
-      class="hidden fixed inset-0 z-50 bg-qp-navy/60 flex items-center justify-center p-4"
+      class="hidden fixed inset-0 z-50 qp-modal-backdrop flex items-center justify-center p-4"
     >
       <div class="qp-modal-panel w-full max-w-sm bg-qp-surface border border-qp-border rounded-2xl shadow-qp-md">
-        <div class="bg-qp-navy text-white px-5 py-4 flex items-center justify-between gap-2">
+        <div class="bg-qp-navy text-white px-5 py-4 rounded-t-2xl flex items-center justify-between gap-2">
           <div class="min-w-0">
             <p class="text-[11px] font-semibold uppercase tracking-wider text-qp-cyan">Código QR del pase</p>
             <h4 id="qr-modal-title" data-el="qr-modal-name" class="text-base font-bold truncate">—</h4>
@@ -365,18 +365,18 @@ function buildReportsMarkup(container) {
             <div data-el="qr-modal-canvas"></div>
           </div>
           <p data-el="qr-modal-code" class="qp-ticket-code text-sm font-bold text-qp-navy">—</p>
-          <div class="w-full grid grid-cols-2 gap-2.5">
+          <div class="w-full grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
             <button
               type="button"
               data-el="qr-modal-copy"
-              class="min-h-[44px] px-3 py-2 text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl"
+              class="min-h-[44px] px-3 py-2 text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl whitespace-nowrap"
             >
               <span data-btn-label>Copiar enlace</span>
             </button>
             <button
               type="button"
               data-el="qr-modal-download"
-              class="min-h-[44px] px-3 py-2 text-sm font-semibold text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-xl"
+              class="min-h-[44px] px-3 py-2 text-sm font-semibold text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-xl whitespace-nowrap"
             >
               Descargar PNG
             </button>
@@ -415,7 +415,7 @@ function buildReportsMarkup(container) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-modal-title"
-      class="hidden fixed inset-0 z-50 bg-qp-navy/60 flex items-center justify-center p-4"
+      class="hidden fixed inset-0 z-50 qp-modal-backdrop flex items-center justify-center p-4"
     >
       <div class="qp-modal-panel w-full max-w-md bg-qp-surface border border-qp-border rounded-2xl shadow-qp-md p-5 sm:p-6 space-y-4">
         <div class="space-y-1.5">
@@ -575,10 +575,14 @@ function renderSessionTickets() {
   // Tarjetas (< xl)
   els.sessionCardsMobile.innerHTML = filtered
     .map((t) => {
-      const timeStr = t.checked_in_at ? formatLocalDateTime(t.checked_in_at) : 'Sin ingreso';
+      const timeStr = t.checked_in_at
+        ? formatLocalDateTime(t.checked_in_at)
+        : t.status === 'anulado' && t.cancelled_at
+          ? `Anulado: ${formatLocalDateTime(t.cancelled_at)}`
+          : 'Sin ingreso';
       const cancelBtn =
         t.status === 'registrado'
-          ? `<button type="button" data-row-action="cancel" data-ticket-id="${esc(t.ticket_id)}" class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-danger-text bg-qp-danger-soft border border-qp-danger-border rounded-lg">Anular</button>`
+          ? `<button type="button" data-row-action="cancel" data-ticket-id="${esc(t.ticket_id)}" class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-danger-text bg-qp-danger-soft border border-qp-danger-border rounded-lg whitespace-nowrap">Anular</button>`
           : '';
       return `
         <div class="bg-qp-canvas border border-qp-border rounded-xl p-3.5 space-y-2.5">
@@ -594,8 +598,8 @@ function renderSessionTickets() {
             <span>${esc(timeStr)}</span>
           </div>
           <div class="flex flex-wrap gap-2 pt-1">
-            <button type="button" data-row-action="copy" data-ticket-id="${esc(t.ticket_id)}" class="flex-1 min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-primary bg-qp-surface border border-qp-primary-border rounded-lg">Copiar enlace</button>
-            <button type="button" data-row-action="qr" data-ticket-id="${esc(t.ticket_id)}" class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-navy bg-qp-surface border border-qp-border-strong rounded-lg">Ver QR</button>
+            <button type="button" data-row-action="copy" data-ticket-id="${esc(t.ticket_id)}" class="flex-1 min-w-[110px] min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-primary bg-qp-surface border border-qp-primary-border rounded-lg whitespace-nowrap">Copiar enlace</button>
+            <button type="button" data-row-action="qr" data-ticket-id="${esc(t.ticket_id)}" class="min-h-[44px] px-3 py-2 text-xs font-semibold text-qp-navy bg-qp-surface border border-qp-border-strong rounded-lg whitespace-nowrap">Ver QR</button>
             ${cancelBtn}
           </div>
         </div>
@@ -606,7 +610,11 @@ function renderSessionTickets() {
   // Tabla escritorio (xl:)
   els.sessionTableBody.innerHTML = filtered
     .map((t) => {
-      const timeStr = t.checked_in_at ? formatLocalDateTime(t.checked_in_at) : '—';
+      const timeStr = t.checked_in_at
+        ? formatLocalDateTime(t.checked_in_at)
+        : t.status === 'anulado' && t.cancelled_at
+          ? `Anulado ${formatLocalDateTime(t.cancelled_at)}`
+          : '—';
       const cancelBtn =
         t.status === 'registrado'
           ? `<button type="button" data-row-action="cancel" data-ticket-id="${esc(t.ticket_id)}" class="min-h-[44px] px-2.5 py-1.5 text-xs font-semibold text-qp-danger-text bg-qp-danger-soft hover:bg-qp-danger-border/50 border border-qp-danger-border rounded-lg transition-colors">Anular</button>`

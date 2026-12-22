@@ -21,7 +21,7 @@
 
   <!-- Tokens de identidad visual -->
   <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/app.css?v=2.4" />
+  <link rel="stylesheet" href="css/app.css?v=2.5" />
   <script>
     // Con ?ticket=… el pase se muestra primero, sin parpadeo de la portada
     if (new URLSearchParams(location.search).get('ticket')) {
@@ -92,29 +92,29 @@
        NAVBAR SUPERIOR LIMPIA (sin enlace público de registro — RN-03)
        ======================================================================= -->
   <header class="qp-safe-top sticky top-0 z-20 bg-qp-surface border-b border-qp-border">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
       <a href="index.html" class="min-h-[44px] flex items-center gap-2 sm:gap-2.5 rounded-lg shrink-0">
         <img
           src="assets/icon-96.png"
           alt="QuickPass Access"
-          class="w-10 h-10 object-contain shrink-0"
+          class="w-8 h-8 min-[360px]:w-10 min-[360px]:h-10 object-contain shrink-0"
           onerror="this.classList.add('hidden');"
         />
         <span class="flex flex-col leading-none select-none">
-          <span class="text-lg sm:text-xl font-extrabold tracking-tight">
+          <span class="text-base min-[360px]:text-lg sm:text-xl font-extrabold tracking-tight">
             <span class="text-qp-primary">QUICK</span><span class="text-qp-cyan">PASS</span>
           </span>
-          <span class="text-[10px] font-semibold tracking-[0.28em] text-qp-navy mt-0.5">
+          <span class="text-[9px] min-[360px]:text-[10px] font-semibold tracking-[0.26em] text-qp-navy mt-0.5">
             ACCESS
           </span>
         </span>
       </a>
 
-      <nav aria-label="Navegación pública" class="flex items-center gap-2 sm:gap-3">
+      <nav aria-label="Navegación pública" class="flex items-center gap-1.5 sm:gap-3 shrink-0">
         <button
           type="button"
           data-pwa-install
-          class="hidden min-h-[44px] px-3 py-2 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-lg transition-colors"
+          class="hidden min-h-[44px] px-2.5 sm:px-3 py-2 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-lg transition-colors"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
@@ -129,7 +129,7 @@
         </a>
         <a
           href="staff.html"
-          class="min-h-[44px] px-3 sm:px-3.5 py-2 inline-flex items-center whitespace-nowrap text-sm font-medium text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-lg transition-colors"
+          class="min-h-[44px] px-2.5 sm:px-3.5 py-2 inline-flex items-center whitespace-nowrap text-xs min-[360px]:text-sm font-medium text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-lg transition-colors"
         >
           <span class="sm:hidden">Organizadores</span>
           <span class="hidden sm:inline">Acceso organizadores</span>
@@ -198,7 +198,7 @@
               </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 text-xs text-white/75">
+            <div data-demo-only class="flex flex-wrap items-center gap-2 text-xs text-white/75">
               <span>Ejemplo rápido:</span>
               <button
                 id="try-example-btn"
@@ -370,6 +370,13 @@
 
         <!-- Cuerpo del pase -->
         <div class="p-5 sm:p-8 flex flex-col items-center text-center space-y-4 sm:space-y-5">
+          <div
+            id="pass-offline-notice"
+            role="status"
+            class="hidden w-full text-xs font-medium bg-qp-warning-soft text-qp-warning-text border border-qp-warning-border rounded-xl px-3.5 py-2"
+          >
+            Sin conexión · Mostrando la última copia guardada de tu pase.
+          </div>
           <!-- Pill semántico de estado -->
           <div class="flex flex-col items-center gap-1.5">
             <span
@@ -496,6 +503,6 @@
     </div>
   </footer>
 
-  <script type="module" src="js/publicPass.js?v=2.4"></script>
+  <script type="module" src="js/publicPass.js?v=2.5"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
  * sirva HTML/JS antiguo en caché durante desarrollo; en HTTPS (CloudFront) activa sw.js.
  */
 
-import { confirmDialog } from './ui.js?v=2.4';
+import { confirmDialog } from './ui.js?v=2.5';
 
 let deferredInstallPrompt = null;
 

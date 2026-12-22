@@ -3,9 +3,10 @@
  * Consume únicamente GET /tickets/{ticket_id} (PublicTicket, RN-03).
  */
 
-import { getTicket } from './api.js?v=2.4';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.4';
-import { initPwaSupport } from './pwa.js?v=2.4';
+import { getTicket } from './api.js?v=2.5';
+import { CONFIG } from './config.js?v=2.5';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.5';
+import { initPwaSupport } from './pwa.js?v=2.5';
 
 const lookupForm = document.getElementById('public-lookup-form');
 const ticketInput = document.getElementById('ticket-id-input');
@@ -29,9 +30,35 @@ const passQrContainer = document.getElementById('pass-qr-container');
 const passAttendeeName = document.getElementById('pass-attendee-name');
 const passTicketId = document.getElementById('pass-ticket-id');
 const passSessionId = document.getElementById('pass-session-id');
+const passOfflineNotice = document.getElementById('pass-offline-notice');
 const downloadQrBtn = document.getElementById('download-qr-btn');
 
 let currentTicket = null;
+
+function saveCachedPublicPass(ticket) {
+  try {
+    localStorage.setItem(CONFIG.STORAGE_KEYS.LAST_PUBLIC_PASS, JSON.stringify(ticket));
+  } catch {
+    // Ignorar error de almacenamiento
+  }
+}
+
+function loadCachedPublicPass(ticketId) {
+  try {
+    const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.LAST_PUBLIC_PASS);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      String(parsed.ticket_id || '').toUpperCase() === String(ticketId || '').toUpperCase()
+    ) {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 /**
  * Aplica los estilos y textos semánticos según el estado del pase.
@@ -99,12 +126,13 @@ function renderStatusPill(ticket) {
  * Nunca expone attendee_id ni operator_id (RN-03).
  * @param {Object} ticket
  */
-function showTicketCard(ticket) {
+function showTicketCard(ticket, { offline = false } = {}) {
   currentTicket = ticket;
 
   if (resultSection) resultSection.classList.remove('hidden');
   if (errorCard) errorCard.classList.add('hidden');
   if (walletCard) walletCard.classList.remove('hidden');
+  if (passOfflineNotice) passOfflineNotice.classList.toggle('hidden', !offline);
 
   // El pase real es lo primero: la portada se oculta hasta pedir otro código
   document.documentElement.classList.add('qp-has-ticket');
@@ -211,13 +239,21 @@ async function lookupTicket(rawTicketId, { syncUrl = true } = {}) {
 
   try {
     const ticket = await getTicket(cleanId);
+    saveCachedPublicPass(ticket);
     if (syncUrl && window.history?.replaceState) {
       const url = new URL(window.location.href);
       url.searchParams.set('ticket', ticket.ticket_id);
       window.history.replaceState({}, '', url.toString());
     }
-    showTicketCard(ticket);
+    showTicketCard(ticket, { offline: false });
   } catch (err) {
+    if (err?.status === 0) {
+      const cached = loadCachedPublicPass(cleanId);
+      if (cached) {
+        showTicketCard(cached, { offline: true });
+        return;
+      }
+    }
     if (err?.status === 404 || err?.error_code === 'TICKET_NOT_FOUND') {
       showErrorCard(
         'Pase no encontrado',
@@ -281,6 +317,11 @@ if (lookupAnotherBtn) {
     }
     window.scrollTo({ top: 0 });
   });
+}
+
+// Ocultar pistas demo cuando USE_MOCK_API = false (A10)
+if (!CONFIG.USE_MOCK_API) {
+  document.querySelectorAll('[data-demo-only]').forEach((el) => el.classList.add('hidden'));
 }
 
 // Lectura automática de ?ticket=QP-XXXX, soporte PWA e inicialización de QR del hero

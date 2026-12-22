@@ -6,9 +6,9 @@
  * - Entrada manual de respaldo siempre visible (input 16px, controles >= 48px)
  */
 
-import { validateTicket, getCourseSummary } from './api.js?v=2.4';
-import { CONFIG, getAuthSession } from './config.js?v=2.4';
-import { esc } from './ui.js?v=2.4';
+import { validateTicket, getCourseSummary, generateScanId } from './api.js?v=2.5';
+import { CONFIG, getAuthSession } from './config.js?v=2.5';
+import { esc } from './ui.js?v=2.5';
 import {
   createQrScannerController,
   playSuccessTone,
@@ -17,7 +17,7 @@ import {
   vibrate,
   formatLocalDateTime,
   formatLocalTime,
-} from './qr.js?v=2.4';
+} from './qr.js?v=2.5';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
@@ -28,6 +28,7 @@ let capacityRequest = 0;
 let resultTimer = null;
 let pendingTimer = null;
 let lastTicketId = '';
+let lastScanId = '';
 let lastContextKey = '';
 
 const SUCCESS_VISIBLE_MS = 2500;
@@ -66,18 +67,18 @@ function buildScannerMarkup(container) {
       <!-- 1. Aforo en vivo -->
       <section
         aria-label="Aforo en vivo de la sesión activa"
-        class="bg-qp-surface border border-qp-border rounded-2xl shadow-qp-xs px-4 py-3 sm:px-5"
+        class="bg-qp-surface border border-qp-border rounded-2xl shadow-qp-xs px-3.5 py-3 sm:px-5"
       >
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center justify-between gap-2 sm:gap-3">
           <div class="min-w-0">
-            <h2 class="text-base font-bold text-qp-text-primary leading-tight">Escáner en puerta</h2>
-            <p data-el="context-pill" class="text-xs font-mono text-qp-text-secondary truncate">—</p>
+            <h2 class="text-sm sm:text-base font-bold text-qp-text-primary leading-tight">Escáner en puerta</h2>
+            <p data-el="context-pill" class="text-xs font-mono text-qp-text-secondary truncate mt-0.5">—</p>
           </div>
           <div class="shrink-0 text-right qp-tabular" aria-live="polite">
-            <p class="text-xl font-extrabold text-qp-navy leading-tight">
+            <p class="text-lg sm:text-xl font-extrabold text-qp-navy leading-tight">
               <span data-el="capacity-ratio">0 / 0</span>
             </p>
-            <p class="text-xs text-qp-text-secondary">ingresados · <span data-el="capacity-pct" class="font-semibold">0.0%</span></p>
+            <p class="text-[11px] sm:text-xs text-qp-text-secondary whitespace-nowrap">ingresados · <span data-el="capacity-pct" class="font-semibold">0.0%</span></p>
           </div>
         </div>
         <div class="mt-2 w-full h-2 bg-qp-subtle rounded-full overflow-hidden" aria-hidden="true">
@@ -133,11 +134,11 @@ function buildScannerMarkup(container) {
             </div>
           </div>
 
-          <div class="flex gap-2.5">
+          <div class="flex gap-2">
             <button
               type="button"
               data-el="camera-toggle-btn"
-              class="flex-1 min-h-[48px] px-5 py-2.5 text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl shadow-qp-xs transition-colors"
+              class="flex-1 min-w-0 min-h-[48px] px-3 sm:px-5 py-2.5 text-sm sm:text-base font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl shadow-qp-xs transition-colors"
             >
               Iniciar cámara
             </button>
@@ -145,7 +146,7 @@ function buildScannerMarkup(container) {
               type="button"
               data-el="torch-btn"
               aria-pressed="false"
-              class="hidden min-h-[48px] px-4 py-2.5 text-base font-semibold text-qp-navy bg-qp-subtle border border-qp-border-strong rounded-xl"
+              class="hidden shrink-0 min-h-[48px] px-3 sm:px-4 py-2.5 text-sm sm:text-base font-semibold text-qp-navy bg-qp-subtle border border-qp-border-strong rounded-xl whitespace-nowrap"
             >
               Linterna
             </button>
@@ -358,6 +359,15 @@ function describeError(err, ticketId, context) {
       detail: `Estás validando ${context.course_id} · ${context.session_id}`,
     };
   }
+  if (code === 'COURSE_ARCHIVED') {
+    return {
+      ...base,
+      variant: 'warning',
+      icon: '!',
+      title: 'Evento archivado',
+      detail: 'Este evento está archivado y no admite ingresos. Reactívalo en Mis eventos.',
+    };
+  }
   if (code === 'TICKET_CANCELLED') {
     return {
       ...base,
@@ -379,17 +389,18 @@ function describeError(err, ticketId, context) {
     variant: 'warning',
     icon: '!',
     title: 'No se pudo validar',
-    detail: 'El ingreso no quedó confirmado. Revisa la conexión e intenta de nuevo.',
+    detail: err?.message || 'El ingreso no quedó confirmado. Revisa la conexión e intenta de nuevo.',
     retry: true,
   };
 }
 
 /**
  * Ejecuta POST /tickets/{ticket_id}/validate contra la sesión activa.
- * Si llega otro código mientras se valida, queda en espera: nunca se descarta en silencio.
+ * Usa un scan_id idempotente (A1): al pulsar Reintentar se envía el mismo scan_id.
  * @param {string} rawCode
+ * @param {{ scanId?: string }} [options]
  */
-async function handleValidateCode(rawCode) {
+async function handleValidateCode(rawCode, { scanId = '' } = {}) {
   const ticketId = extractTicketId(rawCode);
   if (!ticketId) {
     showResult({
@@ -420,6 +431,7 @@ async function handleValidateCode(rawCode) {
 
   isValidating = true;
   lastTicketId = ticketId;
+  lastScanId = scanId || generateScanId();
   hideResult(); // El resultado del asistente anterior no debe quedar visible
   pendingTimer = setTimeout(() => {
     showResult({ variant: 'pending', icon: '…', title: 'Validando', primary: ticketId });
@@ -431,6 +443,7 @@ async function handleValidateCode(rawCode) {
     const ticket = await validateTicket(ticketId, {
       course_id: context.course_id,
       session_id: context.session_id,
+      scan_id: lastScanId,
     });
     playSuccessTone();
     vibrate(80);
@@ -550,7 +563,9 @@ export function initScannerView({ container, getContext }) {
   });
 
   els.resultDismiss.addEventListener('click', hideResult);
-  els.resultRetry.addEventListener('click', () => handleValidateCode(lastTicketId));
+  els.resultRetry.addEventListener('click', () =>
+    handleValidateCode(lastTicketId, { scanId: lastScanId })
+  );
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !els.result.hidden) hideResult();
   });
