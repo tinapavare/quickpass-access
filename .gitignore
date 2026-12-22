@@ -1,0 +1,24 @@
+# Copias y paquetes locales
+respaldo-*.zip
+quickpass-netlify-demo.zip
+Claude outputs/
+~$*
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.example.tfvars
+*.tfplan
+
+# Secretos y sistema
+.env
+.env.*
+.DS_Store
+Thumbs.db
