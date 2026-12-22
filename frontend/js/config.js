@@ -1,6 +1,6 @@
 /**
  * QuickPass Access — Configuración global del Frontend (v2.2 Multi-Tenant SaaS)
- * Alineado con docs/openapi.yaml (v2.2.0) y .antigravity/rules.md
+ * Alineado con docs/openapi.yaml (v2.2.0) y la especificación del sistema
  */
 
 export const CONFIG = Object.freeze({

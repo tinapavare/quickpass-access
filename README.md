@@ -33,8 +33,6 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 
 ```text
 quickpass-access/
-├── .antigravity/
-│   └── rules.md                     # Reglas arquitectónicas y de diseño del proyecto
 ├── docs/
 │   └── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.2.0)
 ├── frontend/

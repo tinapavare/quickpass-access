@@ -2,6 +2,7 @@
 respaldo-*.zip
 quickpass-netlify-demo.zip
 Claude outputs/
+.antigravity/
 ~$*
 
 # Python
