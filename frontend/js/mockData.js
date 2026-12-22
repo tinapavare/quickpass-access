@@ -7,7 +7,7 @@
  * Todas las marcas de tiempo se almacenan en UTC ISO-8601 (RN-08).
  */
 
-import { CONFIG, resetActiveContexts } from './config.js?v=2.4';
+import { CONFIG, resetActiveContexts } from './config.js?v=2.5';
 
 const INITIAL_COURSES_SEED = [
   // =========================================================================
@@ -137,7 +137,9 @@ const INITIAL_TICKETS_SEED = [
     status: 'anulado',
     created_at: '2026-12-18T15:00:00Z',
     checked_in_at: null,
-    operator_id: 'nails-org-01',
+    operator_id: null,
+    cancelled_at: '2026-12-18T16:15:00Z',
+    cancelled_by: 'nails-org-01',
   },
 
   // =========================================================================
@@ -225,7 +227,9 @@ const INITIAL_TICKETS_SEED = [
     status: 'anulado',
     created_at: '2026-12-18T14:31:00Z',
     checked_in_at: null,
-    operator_id: 'nails-org-01',
+    operator_id: null,
+    cancelled_at: '2026-12-19T11:20:00Z',
+    cancelled_by: 'nails-org-01',
   },
 
   // =========================================================================
@@ -301,7 +305,9 @@ const INITIAL_TICKETS_SEED = [
     status: 'anulado',
     created_at: '2026-12-18T16:11:00Z',
     checked_in_at: null,
-    operator_id: 'nails-org-01',
+    operator_id: null,
+    cancelled_at: '2026-12-19T12:00:00Z',
+    cancelled_by: 'nails-org-01',
   },
 
   // =========================================================================
@@ -393,7 +399,9 @@ const INITIAL_TICKETS_SEED = [
     status: 'anulado',
     created_at: '2026-12-17T19:00:00Z',
     checked_in_at: null,
-    operator_id: 'ziruma-org-01',
+    operator_id: null,
+    cancelled_at: '2026-12-18T08:30:00Z',
+    cancelled_by: 'ziruma-org-01',
   },
 
   // =========================================================================

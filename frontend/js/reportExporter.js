@@ -5,8 +5,8 @@
  *   KPIs, tablas paginadas, numeración de páginas y bloque de firma.
  */
 
-import { getAuthSession } from './config.js?v=2.4';
-import { formatLocalDateTime } from './qr.js?v=2.4';
+import { getAuthSession } from './config.js?v=2.5';
+import { formatLocalDateTime } from './qr.js?v=2.5';
 
 const LOGO_URL = 'assets/logo-informe.jpg';
 const FORMULA_INJECTION_REGEX = /^[=+\-@\t\r\n]/;
@@ -95,6 +95,8 @@ export function buildSessionCsvString(data) {
     'status',
     'checked_in_at',
     'operator_id',
+    'cancelled_at',
+    'cancelled_by',
   ];
 
   const tickets = Array.isArray(data?.tickets) ? data.tickets : [];
@@ -107,6 +109,8 @@ export function buildSessionCsvString(data) {
     t.status,
     t.checked_in_at ? formatLocalDateTime(t.checked_in_at) : '',
     t.operator_id || '',
+    t.cancelled_at ? formatLocalDateTime(t.cancelled_at) : '',
+    t.cancelled_by || '',
   ]);
 
   return buildCsvContent(headers, rows);

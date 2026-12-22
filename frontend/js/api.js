@@ -1,17 +1,22 @@
 /**
- * QuickPass Access — Cliente API REST Multi-Tenant (v2.1)
- * Implementa literalmente los 9 endpoints de docs/openapi.yaml (v2.1.0):
- *    POST   /orgs/register
- *    PATCH  /orgs/profile
- * 1. GET    /courses
- * 2. POST   /courses
- * 3. POST   /tickets
- * 4. GET    /tickets/{ticket_id}
- * 5. POST   /tickets/{ticket_id}/validate
- * 6. PATCH  /tickets/{ticket_id}/cancel
- * 7. GET    /courses/{course_id}/summary?session_id=...
+ * QuickPass Access — Cliente API REST Multi-Tenant (v2.2)
+ * Implementa las 14 operaciones sobre 11 rutas de docs/openapi.yaml (v2.2.0):
+ *  - POST   /orgs/register
+ *  - GET    /orgs/profile
+ *  - PATCH  /orgs/profile
+ *  - GET    /orgs/operators
+ *  - POST   /orgs/operators
+ *  - GET    /courses
+ *  - POST   /courses
+ *  - PATCH  /courses/{course_id}
+ *  - POST   /courses/{course_id}/sessions
+ *  - POST   /tickets
+ *  - GET    /tickets/{ticket_id}
+ *  - POST   /tickets/{ticket_id}/validate  (idempotente con scan_id)
+ *  - PATCH  /tickets/{ticket_id}/cancel    (registra cancelled_at / cancelled_by)
+ *  - GET    /courses/{course_id}/summary?session_id=...
  *
- * Aplica aislamiento estricto por org_id del JWT (RN-09, 403 FORBIDDEN_ORG)
+ * Aplica aislamiento lógico estricto por org_id del JWT (RN-09, 403 FORBIDDEN_ORG)
  * y separación de privilegios por rol (organizador vs. operador, 403 FORBIDDEN_ROLE).
  */
 
@@ -23,23 +28,32 @@ import {
   saveCustomAccount,
   accountEmailExists,
   saveOrgProfileOverride,
-} from './config.js?v=2.4';
+  loadOrgProfileOverrides,
+  listOrgOperatorsFromStore,
+  hashDemoPassword,
+  updateDemoAccountPassword,
+} from './config.js?v=2.5';
 import {
   loadMockCourses,
   saveMockCourses,
   loadMockTickets,
   saveMockTickets,
-} from './mockData.js?v=2.4';
+} from './mockData.js?v=2.5';
 
 const COURSE_ID_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
 const SESSION_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
+const TICKET_ID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // 32 símbolos sin I, L, O, U (40 bits)
+const REQUEST_TIMEOUT_MS = 5000;
+
+// Códigos de recuperación temporales (solo para pruebas en la maqueta)
+const demoResetCodes = new Map();
 
 /**
  * Error tipado alineado con ErrorResponse, ForbiddenErrorResponse y ConflictErrorResponse.
  */
 export class ApiError extends Error {
   /**
-   * @param {number} status - Código HTTP (400, 401, 403, 404, 409, 429, 500)
+   * @param {number} status - Código HTTP (0 para red/timeout, 400, 401, 403, 404, 409, 429, 500)
    * @param {Object} payload - Cuerpo JSON del error
    */
   constructor(status, payload = {}) {
@@ -61,12 +75,30 @@ function calculateAttendanceRate(checkedIn, totalActive) {
   return Math.round((checkedIn / totalActive) * 1000) / 10;
 }
 
+/**
+ * Genera índices aleatorios criptográficamente seguros en [0, max).
+ * @param {number} max
+ * @returns {number}
+ */
+function secureRandomInt(max) {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0] % max;
+  }
+  return Math.floor(Math.random() * max);
+}
+
+/**
+ * Genera un código QP-XXXX-XXXX con 40 bits de entropía (A7, 32 símbolos Crockford).
+ * @param {Set<string>} existingIds
+ * @returns {string}
+ */
 function generateTicketId(existingIds) {
-  const chars = 'ABCDEF0123456789';
   const block = () => {
     let out = '';
     for (let i = 0; i < 4; i += 1) {
-      out += chars[Math.floor(Math.random() * chars.length)];
+      out += TICKET_ID_ALPHABET[secureRandomInt(TICKET_ID_ALPHABET.length)];
     }
     return out;
   };
@@ -75,6 +107,18 @@ function generateTicketId(existingIds) {
     candidate = `QP-${block()}-${block()}`;
   }
   return candidate;
+}
+
+/**
+ * Genera un identificador idempotente único por intento de validación en puerta (A1).
+ * @returns {string}
+ */
+export function generateScanId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `scan-${crypto.randomUUID()}`;
+  }
+  const rand = () => secureRandomInt(0xffffffff).toString(16).padStart(8, '0');
+  return `scan-${Date.now().toString(36)}-${rand()}`;
 }
 
 /**
@@ -87,7 +131,7 @@ function toPublicTicket(ticket, courseName = null) {
   return {
     ticket_id: ticket.ticket_id,
     course_id: ticket.course_id,
-    course_name: courseName,
+    course_name: ticket.course_name || courseName || null,
     session_id: ticket.session_id,
     attendee_name: ticket.attendee_name,
     status: ticket.status,
@@ -104,7 +148,7 @@ function requireAuthSession() {
   if (!session || !session.token || !session.org_id) {
     throw new ApiError(401, {
       error_code: 'UNAUTHORIZED',
-      message: 'Token JWT ausente, inválido o sin claim de organización. Inicia sesión nuevamente.',
+      message: 'Tu sesión no está activa o venció. Inicia sesión nuevamente.',
     });
   }
   return session;
@@ -124,7 +168,71 @@ function requireOrganizerRole() {
   return session;
 }
 
-async function realRequest(path, { method = 'GET', body = null, requiresAuth = true } = {}) {
+/**
+ * Traduce respuestas HTTP de API Gateway (incluso {"message":"Unauthorized"} sin error_code)
+ * a mensajes claros en español y dispara el evento de expiración ante 401 (A2).
+ */
+function normalizeHttpError(status, data, requiresAuth) {
+  const hasStructuredCode = Boolean(data && typeof data.error_code === 'string' && data.error_code);
+
+  if (status === 401) {
+    const message = hasStructuredCode
+      ? data.message
+      : 'Tu sesión venció. Inicia sesión de nuevo; conservamos tu evento y sesión activos.';
+    if (requiresAuth && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('qp:auth-expired', { detail: { message } }));
+    }
+    return new ApiError(401, { ...(data || {}), error_code: 'UNAUTHORIZED', message });
+  }
+
+  if (status === 429) {
+    return new ApiError(429, {
+      ...(data || {}),
+      error_code: 'TOO_MANY_REQUESTS',
+      message: hasStructuredCode
+        ? data.message
+        : 'Demasiadas solicitudes seguidas. Espera unos segundos e intenta de nuevo.',
+    });
+  }
+
+  if (status === 403 && !hasStructuredCode) {
+    return new ApiError(403, {
+      ...(data || {}),
+      error_code: 'FORBIDDEN_ROLE',
+      message: 'No tienes permisos para realizar esta acción.',
+    });
+  }
+
+  if (status >= 500 && !hasStructuredCode) {
+    return new ApiError(status, {
+      ...(data || {}),
+      error_code: 'INTERNAL_ERROR',
+      message: 'El servicio no pudo responder en este momento. Intenta de nuevo en unos segundos.',
+    });
+  }
+
+  return new ApiError(
+    status,
+    hasStructuredCode
+      ? data
+      : {
+          error_code: status === 404 ? 'NOT_FOUND' : 'INVALID_PAYLOAD',
+          message:
+            (data && typeof data.message === 'string' && data.message !== 'Unauthorized'
+              ? data.message
+              : null) || `No se pudo completar la solicitud (código ${status}).`,
+        }
+  );
+}
+
+/**
+ * Ejecuta una petición HTTP real con tiempo límite de 5 s (AbortController, A1)
+ * y traducción amigable de errores HTTP/red (A2).
+ */
+async function realRequest(
+  path,
+  { method = 'GET', body = null, requiresAuth = true, timeoutMs = REQUEST_TIMEOUT_MS } = {}
+) {
   const baseUrl = String(CONFIG.API_BASE_URL || '').replace(/\/+$/, '');
   if (!baseUrl) {
     throw new ApiError(500, {
@@ -142,11 +250,32 @@ async function realRequest(path, { method = 'GET', body = null, requiresAuth = t
     headers.Authorization = `Bearer ${session.token}`;
   }
 
-  const response = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers,
-    body: body !== null ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (err && err.name === 'AbortError') {
+      throw new ApiError(0, {
+        error_code: 'REQUEST_TIMEOUT',
+        message: 'La respuesta tardó demasiado. Revisa tu conexión e intenta de nuevo.',
+      });
+    }
+    throw new ApiError(0, {
+      error_code: 'NETWORK_ERROR',
+      message: 'No hay conexión con el servidor. Verifica tu señal de internet e intenta de nuevo.',
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   let data = null;
   try {
@@ -156,13 +285,7 @@ async function realRequest(path, { method = 'GET', body = null, requiresAuth = t
   }
 
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      data || {
-        error_code: response.status === 429 ? 'TOO_MANY_REQUESTS' : 'HTTP_ERROR',
-        message: `La solicitud falló con código HTTP ${response.status}.`,
-      }
-    );
+    throw normalizeHttpError(response.status, data, requiresAuth);
   }
 
   return data;
@@ -201,11 +324,10 @@ function generateOrgId(orgName, existingOrgIds) {
       .split('-')[0]
       ?.slice(0, 10) || 'TENANT';
 
-  const chars = 'ABCDEF0123456789';
   const suffix = () => {
     let out = '';
     for (let i = 0; i < 4; i += 1) {
-      out += chars[Math.floor(Math.random() * chars.length)];
+      out += TICKET_ID_ALPHABET[secureRandomInt(TICKET_ID_ALPHABET.length)];
     }
     return out;
   };
@@ -218,14 +340,11 @@ function generateOrgId(orgName, existingOrgIds) {
 }
 
 // =============================================================================
-// 0. POST /orgs/register — Auto-registro de nueva organización / docente (SaaS)
+// 0. ORGANIZACIONES, PERFIL Y OPERADORES (qp-orgs)
 // =============================================================================
 
 /**
- * Registra una nueva organización o docente particular asignándole un org_id único
- * e inmutable generado por el servidor, con rol 'organizador'.
- * @param {{ org_name: string, organizer_name?: string, email: string, password: string }} payload
- * @returns {Promise<Object>}
+ * POST /orgs/register — Auto-registro de nueva organización / docente (SaaS).
  */
 export async function registerOrganization(payload) {
   if (!CONFIG.USE_MOCK_API) {
@@ -242,6 +361,7 @@ export async function registerOrganization(payload) {
   const contactPhone = String(payload?.contact_phone || '').trim();
   const email = String(payload?.email || '').trim().toLowerCase();
   const password = String(payload?.password || '');
+  const privacyAccepted = Boolean(payload?.privacy_accepted);
 
   if (orgName.length < 3 || orgName.length > 100) {
     throw new ApiError(400, {
@@ -257,10 +377,17 @@ export async function registerOrganization(payload) {
     });
   }
 
-  if (password.length < 6) {
+  if (password.length < 8) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'La contraseña debe tener al menos 6 caracteres.',
+      message: 'La contraseña debe tener al menos 8 caracteres.',
+    });
+  }
+
+  if (!privacyAccepted) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Debes aceptar el aviso de privacidad y tratamiento de datos para continuar.',
     });
   }
 
@@ -277,11 +404,12 @@ export async function registerOrganization(payload) {
   ]);
   const orgId = generateOrgId(orgName, existingOrgIds);
   const operatorId = `org-${orgId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-8)}`;
+  const passwordHash = await hashDemoPassword(email, password);
 
   const newAccount = {
     key: `custom_${Date.now()}`,
     email,
-    password,
+    password_hash: passwordHash,
     org_id: orgId,
     org_name: orgName,
     organizer_name: organizerName || orgName,
@@ -310,21 +438,69 @@ export async function registerOrganization(payload) {
 }
 
 /**
- * Actualiza los datos descriptivos del perfil de la organización autenticada (solo Organizador).
- * El identificador org_id es inmutable por seguridad Multi-Tenant.
- * @param {{ org_name: string, organizer_name?: string, org_type?: string, contact_phone?: string }} payload
- * @returns {Promise<Object>}
+ * GET /orgs/profile — Obtiene el perfil persistido de la organización autenticada (A5).
+ */
+export async function getOrganizationProfile() {
+  if (!CONFIG.USE_MOCK_API) {
+    const profile = await realRequest('/orgs/profile', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+    const session = getAuthSession();
+    if (session && profile) {
+      saveAuthSession({
+        ...session,
+        org_name: profile.org_name || session.org_name,
+        organizer_name: profile.organizer_name ?? session.organizer_name ?? '',
+        org_type: profile.org_type || session.org_type || 'clases',
+        contact_phone: profile.contact_phone ?? session.contact_phone ?? '',
+      });
+    }
+    return profile;
+  }
+
+  const session = requireAuthSession();
+  const overrides = loadOrgProfileOverrides()[session.org_id] || {};
+  return {
+    org_id: session.org_id,
+    org_name: overrides.org_name || session.org_name,
+    organizer_name: overrides.organizer_name ?? session.organizer_name ?? '',
+    org_type: overrides.org_type || session.org_type || 'clases',
+    contact_phone: overrides.contact_phone ?? session.contact_phone ?? '',
+    email: session.email,
+    role: session.role,
+    operator_id: session.operator_id,
+    display_name: session.display_name,
+    created_at: session.created_at || '2026-12-15T12:00:00Z',
+    updated_at: overrides.updated_at || null,
+  };
+}
+
+/**
+ * PATCH /orgs/profile — Actualiza datos descriptivos de la organización (solo Organizador).
+ * Guarda la sesión actualizada tanto en modo real como en modo demo (A5).
  */
 export async function updateOrganizationProfile(payload) {
+  const session = requireOrganizerRole();
+
   if (!CONFIG.USE_MOCK_API) {
-    return realRequest('/orgs/profile', {
+    const remote = await realRequest('/orgs/profile', {
       method: 'PATCH',
       body: payload,
       requiresAuth: true,
     });
+    const updatedSession = {
+      ...session,
+      org_name: remote.org_name || session.org_name,
+      organizer_name: remote.organizer_name ?? session.organizer_name ?? '',
+      org_type: remote.org_type || session.org_type || 'clases',
+      contact_phone: remote.contact_phone ?? session.contact_phone ?? '',
+      display_name: `Organizador · ${remote.org_name || session.org_name}`,
+    };
+    saveAuthSession(updatedSession);
+    return updatedSession;
   }
 
-  const session = requireOrganizerRole();
   const orgName = String(payload?.org_name || '').trim();
   const organizerName = String(payload?.organizer_name || '').trim();
   const orgType = String(payload?.org_type || 'clases').trim();
@@ -357,13 +533,189 @@ export async function updateOrganizationProfile(payload) {
   return { ...updatedSession };
 }
 
+/**
+ * GET /orgs/operators — Lista los operadores de puerta de la organización (A4, solo Organizador).
+ */
+export async function listOperators() {
+  if (!CONFIG.USE_MOCK_API) {
+    return realRequest('/orgs/operators', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  }
+
+  const session = requireOrganizerRole();
+  return {
+    org_id: session.org_id,
+    operators: listOrgOperatorsFromStore(session.org_id),
+  };
+}
+
+/**
+ * POST /orgs/operators — Crea un operador en puerta bajo el mismo org_id (A4, solo Organizador).
+ */
+export async function createOperator(payload) {
+  if (!CONFIG.USE_MOCK_API) {
+    return realRequest('/orgs/operators', {
+      method: 'POST',
+      body: payload,
+      requiresAuth: true,
+    });
+  }
+
+  const session = requireOrganizerRole();
+  const displayName = String(payload?.display_name || '').trim();
+  const email = String(payload?.email || '').trim().toLowerCase();
+  const temporaryPassword = String(payload?.temporary_password || '');
+
+  if (displayName.length < 2 || displayName.length > 80) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El nombre o puesto del operador debe tener entre 2 y 80 caracteres.',
+    });
+  }
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Ingresa un correo electrónico válido para el operador.',
+    });
+  }
+
+  if (temporaryPassword.length < 8) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'La contraseña temporal del operador debe tener al menos 8 caracteres.',
+    });
+  }
+
+  if (accountEmailExists(email)) {
+    throw new ApiError(409, {
+      error_code: 'EMAIL_ALREADY_REGISTERED',
+      message: `El correo ${email} ya está registrado en el sistema.`,
+    });
+  }
+
+  const operatorId = `op-${secureRandomInt(0xffffff).toString(16).padStart(6, '0')}`;
+  const passwordHash = await hashDemoPassword(email, temporaryPassword);
+  const createdAt = new Date().toISOString();
+
+  const newOperator = {
+    key: `op_${Date.now()}`,
+    email,
+    password_hash: passwordHash,
+    org_id: session.org_id,
+    org_name: session.org_name,
+    organizer_name: displayName,
+    org_type: session.org_type || 'clases',
+    contact_phone: '',
+    role: 'operador',
+    operator_id: operatorId,
+    display_name: displayName,
+    status: 'activo',
+    created_at: createdAt,
+  };
+
+  saveCustomAccount(newOperator);
+
+  return {
+    operator_id: newOperator.operator_id,
+    org_id: newOperator.org_id,
+    display_name: newOperator.display_name,
+    email: newOperator.email,
+    role: 'operador',
+    status: 'activo',
+    created_at: createdAt,
+  };
+}
+
+/**
+ * Solicita código de recuperación de contraseña (M15 — demo local / Cognito ForgotPassword).
+ * @param {string} email
+ */
+export async function requestPasswordReset(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Ingresa un correo electrónico válido.',
+    });
+  }
+
+  if (!CONFIG.USE_MOCK_API) {
+    throw new ApiError(500, {
+      error_code: 'COGNITO_NOT_CONFIGURED',
+      message: 'La recuperación con Amazon Cognito se activa al conectar auth.js con tu User Pool.',
+    });
+  }
+
+  // Por seguridad nunca confirmamos si un correo existe o no, salvo mostrar el código simulado si existe en la maqueta
+  const code = String(100000 + secureRandomInt(900000));
+  if (accountEmailExists(cleanEmail)) {
+    demoResetCodes.set(cleanEmail, { code, expiresAt: Date.now() + 10 * 60 * 1000 });
+  }
+  return {
+    sent: true,
+    demo_code: accountEmailExists(cleanEmail) ? code : null,
+  };
+}
+
+/**
+ * Confirma el cambio de contraseña con el código recibido (M15).
+ * @param {{ email: string, code: string, new_password: string }} payload
+ */
+export async function confirmPasswordReset({ email, code, new_password }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanCode = String(code || '').trim();
+  const password = String(new_password || '');
+
+  if (!cleanEmail || !cleanCode) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Ingresa tu correo y el código de verificación de 6 dígitos.',
+    });
+  }
+
+  if (password.length < 8) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'La nueva contraseña debe tener al menos 8 caracteres.',
+    });
+  }
+
+  if (!CONFIG.USE_MOCK_API) {
+    throw new ApiError(500, {
+      error_code: 'COGNITO_NOT_CONFIGURED',
+      message: 'La recuperación con Amazon Cognito se activa al conectar auth.js con tu User Pool.',
+    });
+  }
+
+  const entry = demoResetCodes.get(cleanEmail);
+  if (!entry || entry.code !== cleanCode || Date.now() > entry.expiresAt) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El código de verificación no es válido o venció. Solicita uno nuevo.',
+    });
+  }
+
+  const updated = await updateDemoAccountPassword(cleanEmail, password);
+  if (!updated) {
+    throw new ApiError(404, {
+      error_code: 'NOT_FOUND',
+      message: 'No pudimos actualizar la cuenta indicada.',
+    });
+  }
+
+  demoResetCodes.delete(cleanEmail);
+  return { reset: true };
+}
+
 // =============================================================================
-// 1. GET /courses — Listar cursos de la organización autenticada (RN-09)
+// 1. CURSOS Y SESIONES (qp-courses)
 // =============================================================================
 
 /**
- * Retorna exclusivamente los cursos donde PK == jwt.org_id.
- * @returns {Promise<{ org_id: string, courses: Array<Object> }>}
+ * GET /courses — Retorna exclusivamente los cursos donde PK == jwt.org_id.
  */
 export async function listCourses() {
   if (!CONFIG.USE_MOCK_API) {
@@ -382,14 +734,8 @@ export async function listCourses() {
   };
 }
 
-// =============================================================================
-// 2. POST /courses — Crear curso dentro de la organización autenticada
-// =============================================================================
-
 /**
- * Crea un nuevo curso/evento bajo el org_id del JWT (solo rol Organizador).
- * @param {{ course_id: string, course_name: string, sessions?: string[] }} payload
- * @returns {Promise<Object>} Course (201)
+ * POST /courses — Crea un nuevo curso/evento bajo el org_id del JWT (solo Organizador).
  */
 export async function createCourse(payload) {
   if (!CONFIG.USE_MOCK_API) {
@@ -400,9 +746,10 @@ export async function createCourse(payload) {
 
   const courseId = String(payload?.course_id || '').trim().toUpperCase();
   const courseName = String(payload?.course_name || '').trim();
-  const rawSessions = Array.isArray(payload?.sessions) && payload.sessions.length > 0
-    ? payload.sessions
-    : ['S01'];
+  const rawSessions =
+    Array.isArray(payload?.sessions) && payload.sessions.length > 0
+      ? payload.sessions
+      : ['S01'];
 
   if (!courseId || !courseName) {
     throw new ApiError(400, {
@@ -414,7 +761,8 @@ export async function createCourse(payload) {
   if (!COURSE_ID_REGEX.test(courseId)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'course_id debe tener entre 2 y 64 caracteres alfanuméricos, guiones o guiones bajos.',
+      message:
+        'course_id debe tener entre 2 y 64 caracteres alfanuméricos, guiones o guiones bajos.',
     });
   }
 
@@ -454,7 +802,6 @@ export async function createCourse(payload) {
   }
 
   const courses = loadMockCourses();
-  // Unicidad solo dentro de la MISMA organización (dos orgs distintas pueden tener el mismo course_id)
   const existsInOrg = courses.some(
     (c) => c.org_id === session.org_id && c.course_id.toUpperCase() === courseId
   );
@@ -473,6 +820,7 @@ export async function createCourse(payload) {
     sessions: normalizedSessions,
     status: 'activo',
     created_at: new Date().toISOString(),
+    updated_at: null,
   };
 
   courses.unshift(newCourse);
@@ -481,14 +829,138 @@ export async function createCourse(payload) {
   return { ...newCourse, sessions: [...newCourse.sessions] };
 }
 
+/**
+ * PATCH /courses/{course_id} — Actualiza nombre o estado (activo/archivado) de un curso (M14).
+ */
+export async function updateCourse(courseId, payload) {
+  const cleanCourse = String(courseId || '').trim();
+  if (!CONFIG.USE_MOCK_API) {
+    return realRequest(`/courses/${encodeURIComponent(cleanCourse)}`, {
+      method: 'PATCH',
+      body: payload,
+      requiresAuth: true,
+    });
+  }
+
+  const session = requireOrganizerRole();
+  const courses = loadMockCourses();
+  const idx = courses.findIndex(
+    (c) => c.org_id === session.org_id && c.course_id === cleanCourse
+  );
+
+  if (idx === -1) {
+    throw new ApiError(404, {
+      error_code: 'COURSE_NOT_FOUND',
+      message: `El evento ${cleanCourse} no existe en tu organización.`,
+    });
+  }
+
+  const next = { ...courses[idx] };
+
+  if (payload?.course_name !== undefined) {
+    const cleanName = String(payload.course_name || '').trim();
+    if (cleanName.length < 3 || cleanName.length > 120) {
+      throw new ApiError(400, {
+        error_code: 'INVALID_PAYLOAD',
+        message: 'El nombre del evento debe tener entre 3 y 120 caracteres.',
+      });
+    }
+    next.course_name = cleanName;
+  }
+
+  if (payload?.status !== undefined) {
+    if (payload.status !== 'activo' && payload.status !== 'archivado') {
+      throw new ApiError(400, {
+        error_code: 'INVALID_PAYLOAD',
+        message: 'El estado del evento solo puede ser activo o archivado.',
+      });
+    }
+    next.status = payload.status;
+  }
+
+  next.updated_at = new Date().toISOString();
+  courses[idx] = next;
+  saveMockCourses(courses);
+
+  return { ...next, sessions: [...(next.sessions || ['S01'])] };
+}
+
+/**
+ * POST /courses/{course_id}/sessions — Agrega una nueva sesión a un evento existente (M9).
+ */
+export async function addCourseSession(courseId, sessionId) {
+  const cleanCourse = String(courseId || '').trim();
+  const cleanSession = String(sessionId || '').trim().toUpperCase();
+
+  if (!CONFIG.USE_MOCK_API) {
+    return realRequest(`/courses/${encodeURIComponent(cleanCourse)}/sessions`, {
+      method: 'POST',
+      body: { session_id: cleanSession },
+      requiresAuth: true,
+    });
+  }
+
+  const session = requireOrganizerRole();
+
+  if (!SESSION_ID_REGEX.test(cleanSession)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El código de sesión solo admite letras, números, guiones y hasta 32 caracteres.',
+    });
+  }
+
+  const courses = loadMockCourses();
+  const idx = courses.findIndex(
+    (c) => c.org_id === session.org_id && c.course_id === cleanCourse
+  );
+
+  if (idx === -1) {
+    throw new ApiError(404, {
+      error_code: 'COURSE_NOT_FOUND',
+      message: `El evento ${cleanCourse} no existe en tu organización.`,
+    });
+  }
+
+  const course = courses[idx];
+  if (course.status === 'archivado') {
+    throw new ApiError(409, {
+      error_code: 'COURSE_ARCHIVED',
+      message: 'Este evento está archivado. Reactívalo antes de agregar nuevas sesiones.',
+    });
+  }
+
+  const currentSessions = Array.isArray(course.sessions) ? [...course.sessions] : [];
+  if (currentSessions.includes(cleanSession)) {
+    throw new ApiError(409, {
+      error_code: 'SESSION_ALREADY_EXISTS',
+      message: `La sesión ${cleanSession} ya existe en ${cleanCourse}.`,
+    });
+  }
+
+  if (currentSessions.length >= 30) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Un evento puede tener máximo 30 sesiones.',
+    });
+  }
+
+  currentSessions.push(cleanSession);
+  courses[idx] = {
+    ...course,
+    sessions: currentSessions,
+    updated_at: new Date().toISOString(),
+  };
+  saveMockCourses(courses);
+
+  return { ...courses[idx], sessions: [...currentSessions] };
+}
+
 // =============================================================================
-// 3. POST /tickets — Registrar asistente (RF-01, RN-05, RN-06, RN-09)
+// 2. PASES Y VALIDACIÓN (qp-register-ticket, qp-get-ticket, qp-validate-ticket, qp-cancel-ticket)
 // =============================================================================
 
 /**
- * Registra un asistente estampando org_id = jwt.org_id (solo rol Organizador).
- * @param {{ course_id: string, session_id: string, attendee_id: string, attendee_name: string }} payload
- * @returns {Promise<Object>} Ticket (201)
+ * POST /tickets — Registrar asistente (RF-01, RN-05, RN-06, RN-09, M9, M14, A14).
  */
 export async function registerTicket(payload) {
   if (!CONFIG.USE_MOCK_API) {
@@ -498,7 +970,7 @@ export async function registerTicket(payload) {
   const session = requireOrganizerRole();
 
   const courseId = String(payload?.course_id || '').trim();
-  const sessionId = String(payload?.session_id || '').trim();
+  const sessionId = String(payload?.session_id || '').trim().toUpperCase();
   const attendeeId = String(payload?.attendee_id || '').trim().toLowerCase();
   const attendeeName = String(payload?.attendee_name || '').trim();
 
@@ -512,14 +984,16 @@ export async function registerTicket(payload) {
   if (!COURSE_ID_REGEX.test(courseId)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'course_id debe tener entre 2 y 64 caracteres alfanuméricos, guiones o guiones bajos.',
+      message:
+        'course_id debe tener entre 2 y 64 caracteres alfanuméricos, guiones o guiones bajos.',
     });
   }
 
   if (!SESSION_ID_REGEX.test(sessionId)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'session_id debe tener entre 1 y 32 caracteres alfanuméricos, guiones o guiones bajos.',
+      message:
+        'session_id debe tener entre 1 y 32 caracteres alfanuméricos, guiones o guiones bajos.',
     });
   }
 
@@ -539,26 +1013,36 @@ export async function registerTicket(payload) {
 
   // RN-09: Verificar que el curso pertenezca a la organización autenticada
   const courses = loadMockCourses();
-  const courseIdx = courses.findIndex(
+  const course = courses.find(
     (c) => c.org_id === session.org_id && c.course_id === courseId
   );
 
-  if (courseIdx === -1) {
+  if (!course) {
     throw new ApiError(404, {
       error_code: 'COURSE_NOT_FOUND',
       message: `El evento ${courseId} no existe en tu organización (${session.org_id}). Créalo primero en Mis eventos.`,
     });
   }
 
-  // Si el organizador registra en una sesión nueva del curso, agregarla al catálogo del curso
-  if (!courses[courseIdx].sessions.includes(sessionId)) {
-    courses[courseIdx].sessions.push(sessionId);
-    saveMockCourses(courses);
+  // M14: Rechazar inscripciones sobre cursos archivados
+  if (course.status === 'archivado') {
+    throw new ApiError(409, {
+      error_code: 'COURSE_ARCHIVED',
+      message: `El evento ${courseId} está archivado. Reactívalo en "Mis eventos" para emitir nuevos pases.`,
+    });
+  }
+
+  // M9: La sesión debe existir previamente en el catálogo del curso
+  if (!Array.isArray(course.sessions) || !course.sessions.includes(sessionId)) {
+    throw new ApiError(404, {
+      error_code: 'SESSION_NOT_FOUND',
+      message: `La sesión ${sessionId} no existe en ${courseId}. Agrégala primero desde "Mis eventos" o el selector superior.`,
+    });
   }
 
   const tickets = loadMockTickets();
 
-  // RN-06 + RN-09: Doble inscripción evaluada sobre (jwt.org_id, course_id, session_id)
+  // C3 + RN-06 + RN-09: Unicidad por (org_id, course_id, session_id, attendee_id)
   const duplicate = tickets.find(
     (t) =>
       t.org_id === session.org_id &&
@@ -585,6 +1069,7 @@ export async function registerTicket(payload) {
     ticket_id: generateTicketId(existingIds),
     org_id: session.org_id,
     course_id: courseId,
+    course_name: course.course_name, // A14: copia desnormalizada para GetItem único en qp-get-ticket
     session_id: sessionId,
     attendee_id: attendeeId,
     attendee_name: attendeeName,
@@ -592,6 +1077,8 @@ export async function registerTicket(payload) {
     created_at: new Date().toISOString(),
     checked_in_at: null,
     operator_id: null,
+    cancelled_at: null,
+    cancelled_by: null,
   };
 
   tickets.unshift(newTicket);
@@ -600,14 +1087,8 @@ export async function registerTicket(payload) {
   return { ...newTicket };
 }
 
-// =============================================================================
-// 4. GET /tickets/{ticket_id} — Consulta pública de pase (RF-02, RN-03)
-// =============================================================================
-
 /**
- * Consulta un pase en modo público sin exponer correo, operator_id ni org_id (RN-03).
- * @param {string} ticketId
- * @returns {Promise<Object>} PublicTicket (200)
+ * GET /tickets/{ticket_id} — Consulta pública de pase (RF-02, RN-03).
  */
 export async function getTicket(ticketId) {
   const cleanId = String(ticketId || '').trim();
@@ -644,15 +1125,10 @@ export async function getTicket(ticketId) {
   return toPublicTicket(found, course?.course_name || null);
 }
 
-// =============================================================================
-// 5. POST /tickets/{ticket_id}/validate — Validación atómica anti-IDOR (RN-09)
-// =============================================================================
-
 /**
- * Valida un pase verificando pertenencia a la organización del JWT (403 FORBIDDEN_ORG).
+ * POST /tickets/{ticket_id}/validate — Validación atómica anti-IDOR e idempotente (A1, M14, RN-09).
  * @param {string} ticketId
- * @param {{ course_id: string, session_id: string }} context
- * @returns {Promise<Object>} Ticket actualizado a 'ingresado' (200)
+ * @param {{ course_id: string, session_id: string, scan_id?: string }} context
  */
 export async function validateTicket(ticketId, context) {
   const cleanId = String(ticketId || '').trim();
@@ -668,11 +1144,24 @@ export async function validateTicket(ticketId, context) {
   const session = requireAuthSession();
   const courseId = String(context?.course_id || '').trim();
   const sessionId = String(context?.session_id || '').trim();
+  const scanId = context?.scan_id ? String(context.scan_id).trim() : '';
 
   if (!courseId || !sessionId) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
       message: 'Los campos course_id y session_id activos son obligatorios para validar.',
+    });
+  }
+
+  // M14: No permitir validación si el evento está archivado
+  const courses = loadMockCourses();
+  const activeCourse = courses.find(
+    (c) => c.org_id === session.org_id && c.course_id === courseId
+  );
+  if (activeCourse && activeCourse.status === 'archivado') {
+    throw new ApiError(409, {
+      error_code: 'COURSE_ARCHIVED',
+      message: `El evento ${courseId} está archivado y no admite nuevos ingresos.`,
     });
   }
 
@@ -709,6 +1198,10 @@ export async function validateTicket(ticketId, context) {
   }
 
   if (ticket.status === 'ingresado') {
+    // A1: Idempotencia ante reintento de red con el mismo scan_id
+    if (scanId && ticket.last_scan_id && ticket.last_scan_id === scanId) {
+      return { ...ticket };
+    }
     throw new ApiError(409, {
       error_code: 'ALREADY_USED',
       message: 'Este pase ya fue ingresado anteriormente.',
@@ -735,6 +1228,7 @@ export async function validateTicket(ticketId, context) {
     status: 'ingresado',
     checked_in_at: new Date().toISOString(),
     operator_id: session.operator_id || 'staff-operador',
+    ...(scanId ? { last_scan_id: scanId } : {}),
   };
 
   tickets[index] = updated;
@@ -743,14 +1237,9 @@ export async function validateTicket(ticketId, context) {
   return { ...updated };
 }
 
-// =============================================================================
-// 6. PATCH /tickets/{ticket_id}/cancel — Anular pase (solo Organizador + misma Org)
-// =============================================================================
-
 /**
- * Anula un pase en estado 'registrado' dentro de la organización del JWT.
- * @param {string} ticketId
- * @returns {Promise<Object>} Ticket actualizado a 'anulado' (200)
+ * PATCH /tickets/{ticket_id}/cancel — Anula un pase en estado 'registrado' (solo Organizador).
+ * M17: Registra cancelled_at y cancelled_by sin sobrescribir operator_id.
  */
 export async function cancelTicket(ticketId) {
   const cleanId = String(ticketId || '').trim();
@@ -776,7 +1265,6 @@ export async function cancelTicket(ticketId) {
 
   const ticket = tickets[index];
 
-  // RN-09: Bloqueo anti-IDOR entre organizaciones
   if (ticket.org_id !== session.org_id) {
     throw new ApiError(403, {
       error_code: 'FORBIDDEN_ORG',
@@ -809,7 +1297,8 @@ export async function cancelTicket(ticketId) {
   const updated = {
     ...ticket,
     status: 'anulado',
-    operator_id: session.operator_id || 'staff-organizador',
+    cancelled_at: new Date().toISOString(),
+    cancelled_by: session.operator_id || 'staff-organizador',
   };
 
   tickets[index] = updated;
@@ -819,14 +1308,11 @@ export async function cancelTicket(ticketId) {
 }
 
 // =============================================================================
-// 7. GET /courses/{course_id}/summary?session_id=... — Aforo y consolidado aislado
+// 3. REPORTES (qp-course-summary)
 // =============================================================================
 
 /**
- * Consulta métricas usando la clave compuesta lógica "<jwt.org_id>#<course_id>".
- * @param {string} courseId
- * @param {string|null} [sessionId=null]
- * @returns {Promise<Object>}
+ * GET /courses/{course_id}/summary?session_id=... — Aforo y consolidado aislado.
  */
 export async function getCourseSummary(courseId, sessionId = null) {
   const cleanCourse = String(courseId || '').trim();
@@ -842,7 +1328,6 @@ export async function getCourseSummary(courseId, sessionId = null) {
 
   const session = requireAuthSession();
 
-  // Verificar que el curso pertenezca a jwt.org_id
   const courses = loadMockCourses();
   const course = courses.find(
     (c) => c.org_id === session.org_id && c.course_id === cleanCourse
@@ -855,7 +1340,6 @@ export async function getCourseSummary(courseId, sessionId = null) {
     });
   }
 
-  // RBAC Habeas Data: Operador solo puede consultar métricas de aforo de sesión (sin consolidado ni PII)
   if (session.role !== 'organizador' && !cleanSession) {
     throw new ApiError(403, {
       error_code: 'FORBIDDEN_ROLE',
@@ -863,7 +1347,6 @@ export async function getCourseSummary(courseId, sessionId = null) {
     });
   }
 
-  // Simula Query sobre GSI con org_course_pk = `${session.org_id}#${cleanCourse}`
   const allTickets = loadMockTickets();
   const courseTickets = allTickets.filter(
     (t) => t.org_id === session.org_id && t.course_id === cleanCourse
@@ -883,12 +1366,10 @@ export async function getCourseSummary(courseId, sessionId = null) {
       mode: 'session_detail',
       generated_at: generatedAt,
       summary: buildSessionMetrics(cleanSession, sessionTickets),
-      // Operador en puerta recibe métricas de aforo en vivo pero sin listado de correos/PII
       tickets: session.role === 'organizador' ? sessionTickets : [],
     };
   }
 
-  // Consolidado del curso (incluye todas las sesiones declaradas en el curso + sesiones con tickets)
   const sessionsMap = new Map();
   for (const declaredSid of course.sessions || []) {
     sessionsMap.set(declaredSid, []);

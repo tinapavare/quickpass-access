@@ -1,13 +1,13 @@
 /**
- * QuickPass Access — Configuración global del Frontend (v2.1 Multi-Tenant SaaS)
- * Alineado con docs/openapi.yaml (v2.1.0) y .antigravity/rules.md
+ * QuickPass Access — Configuración global del Frontend (v2.2 Multi-Tenant SaaS)
+ * Alineado con docs/openapi.yaml (v2.2.0) y .antigravity/rules.md
  */
 
 export const CONFIG = Object.freeze({
   // Interruptor principal: true usa motor Multi-Tenant simulado; false usa API Gateway + Cognito JWT
   USE_MOCK_API: true,
 
-  // Placeholders para integración con AWS API Gateway + Amazon Cognito (ID Token con custom:org_id)
+  // Placeholders para integración con AWS API Gateway (/api vía CloudFront) + Amazon Cognito
   API_BASE_URL: '',
   COGNITO_DOMAIN: '',
   COGNITO_CLIENT_ID: '',
@@ -31,6 +31,7 @@ export const CONFIG = Object.freeze({
       operator_id: 'nails-org-01',
       display_name: 'Organizador · Academia Nails Studio',
       default_course_id: 'CURSO-MANICURA-DIC',
+      created_at: '2026-12-15T12:00:00Z',
     }),
     Object.freeze({
       key: 'nails_door',
@@ -43,8 +44,9 @@ export const CONFIG = Object.freeze({
       contact_phone: '',
       role: 'operador',
       operator_id: 'nails-puerta-01',
-      display_name: 'Operador en puerta · Academia Nails Studio',
+      display_name: 'Portería Principal',
       default_course_id: 'CURSO-MANICURA-DIC',
+      created_at: '2026-12-15T12:05:00Z',
     }),
     Object.freeze({
       key: 'ziruma_admin',
@@ -59,6 +61,7 @@ export const CONFIG = Object.freeze({
       operator_id: 'ziruma-org-01',
       display_name: 'Organizador · Ziruma Tech Events',
       default_course_id: 'CHARLA-AWS-01',
+      created_at: '2026-12-16T10:00:00Z',
     }),
   ]),
 
@@ -70,8 +73,64 @@ export const CONFIG = Object.freeze({
     ORG_PROFILES: 'qp_org_profiles_v2',
     AUTH_SESSION: 'qp_staff_auth_v2',
     ACTIVE_CONTEXT_BY_ORG: 'qp_active_context_by_org_v2',
+    DEMO_PASSWORD_OVERRIDES: 'qp_demo_pw_overrides_v2',
+    LAST_PUBLIC_PASS: 'qp_last_public_pass_v1',
   }),
 });
+
+/**
+ * Calcula un hash SHA-256 (o fallback FNV-1a si no hay contexto seguro) para
+ * nunca guardar contraseñas en texto plano en localStorage (A11).
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<string>}
+ */
+export async function hashDemoPassword(email, password) {
+  const material = `qp-demo-v2::${String(email || '').trim().toLowerCase()}::${String(password || '')}`;
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const bytes = new TextEncoder().encode(material);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return (
+        'sha256:' +
+        Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+      );
+    }
+  } catch {
+    // Continuar con fallback determinista
+  }
+
+  // Fallback ligero para desarrollo HTTP por IP local donde crypto.subtle no existe
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < material.length; i += 1) {
+    const ch = material.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+  }
+  return `fnv:${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+function loadPasswordOverrides() {
+  try {
+    const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.DEMO_PASSWORD_OVERRIDES);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePasswordOverrides(map) {
+  try {
+    localStorage.setItem(CONFIG.STORAGE_KEYS.DEMO_PASSWORD_OVERRIDES, JSON.stringify(map));
+  } catch {
+    // Ignorar error de almacenamiento
+  }
+}
 
 /**
  * Obtiene los overrides editados del perfil de cada organización (org_id -> datos editables).
@@ -114,7 +173,7 @@ export function saveOrgProfileOverride(orgId, patch) {
 }
 
 /**
- * Carga las cuentas de organizaciones creadas desde el formulario de auto-registro.
+ * Carga las cuentas creadas en la maqueta (nuevas organizaciones y operadores de puerta).
  * @returns {Array<Object>}
  */
 export function loadCustomAccounts() {
@@ -129,17 +188,53 @@ export function loadCustomAccounts() {
 }
 
 /**
- * Guarda una nueva cuenta de organización creada en modo auto-servicio.
+ * Guarda una nueva cuenta (sin contraseña en texto plano).
  * @param {Object} account
  */
 export function saveCustomAccount(account) {
   const current = loadCustomAccounts();
-  current.push(account);
+  const safeAccount = { ...account };
+  delete safeAccount.password;
+  current.push(safeAccount);
   try {
     localStorage.setItem(CONFIG.STORAGE_KEYS.CUSTOM_ACCOUNTS, JSON.stringify(current));
   } catch {
     // Ignorar error de cuota
   }
+}
+
+/**
+ * Actualiza el hash de contraseña de una cuenta en el entorno de demostración (M15).
+ * @param {string} email
+ * @param {string} newPassword
+ * @returns {Promise<boolean>}
+ */
+export async function updateDemoAccountPassword(email, newPassword) {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!accountEmailExists(normalized)) return false;
+
+  const passwordHash = await hashDemoPassword(normalized, newPassword);
+  const custom = loadCustomAccounts();
+  let updatedCustom = false;
+  for (let i = 0; i < custom.length; i += 1) {
+    if (String(custom[i].email).toLowerCase() === normalized) {
+      custom[i] = { ...custom[i], password_hash: passwordHash };
+      delete custom[i].password;
+      updatedCustom = true;
+    }
+  }
+  if (updatedCustom) {
+    try {
+      localStorage.setItem(CONFIG.STORAGE_KEYS.CUSTOM_ACCOUNTS, JSON.stringify(custom));
+    } catch {
+      // Ignorar error
+    }
+  }
+
+  const overrides = loadPasswordOverrides();
+  overrides[normalized] = passwordHash;
+  savePasswordOverrides(overrides);
+  return true;
 }
 
 /**
@@ -156,49 +251,91 @@ export function accountEmailExists(email) {
 }
 
 /**
- * Busca una cuenta por correo y contraseña (tanto en perfiles demo como en organizaciones registradas).
+ * Retorna todos los operadores en puerta de una organización (demo + creados).
+ * @param {string} orgId
+ * @returns {Array<Object>}
+ */
+export function listOrgOperatorsFromStore(orgId) {
+  const cleanOrg = String(orgId || '').trim();
+  const demoOps = CONFIG.DEMO_ACCOUNTS.filter(
+    (a) => a.org_id === cleanOrg && a.role === 'operador'
+  ).map((a) => ({
+    operator_id: a.operator_id,
+    org_id: a.org_id,
+    display_name: a.organizer_name || a.display_name,
+    email: a.email,
+    role: 'operador',
+    status: 'activo',
+    created_at: a.created_at || '2026-12-15T12:00:00Z',
+  }));
+
+  const customOps = loadCustomAccounts()
+    .filter((a) => a.org_id === cleanOrg && a.role === 'operador')
+    .map((a) => ({
+      operator_id: a.operator_id,
+      org_id: a.org_id,
+      display_name: a.display_name || a.organizer_name || a.email,
+      email: a.email,
+      role: 'operador',
+      status: a.status || 'activo',
+      created_at: a.created_at || new Date().toISOString(),
+    }));
+
+  return [...customOps, ...demoOps];
+}
+
+/**
+ * Busca una cuenta por correo y contraseña (perfiles demo + organizaciones y operadores creados).
  * @param {string} email
  * @param {string} password
- * @returns {Object | null}
+ * @returns {Promise<Object | null>}
  */
-export function authenticateDemoAccount(email, password) {
+export async function authenticateDemoAccount(email, password) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const lookupEmail =
-    normalizedEmail === 'staff@quickpass.demo' ? 'admin@nails.demo' : normalizedEmail;
+  if (!normalizedEmail || !password) return null;
 
-  const demoMatch = CONFIG.DEMO_ACCOUNTS.find(
-    (acc) => acc.email.toLowerCase() === lookupEmail && acc.password === password
+  const candidateHash = await hashDemoPassword(normalizedEmail, password);
+  const pwOverrides = loadPasswordOverrides();
+
+  const demoAccount = CONFIG.DEMO_ACCOUNTS.find(
+    (acc) => acc.email.toLowerCase() === normalizedEmail
   );
-  const customMatch = !demoMatch
-    ? loadCustomAccounts().find(
-        (acc) => String(acc.email).toLowerCase() === lookupEmail && acc.password === password
-      )
+  const customAccount = !demoAccount
+    ? loadCustomAccounts().find((acc) => String(acc.email).toLowerCase() === normalizedEmail)
     : null;
 
-  const matched = demoMatch || customMatch;
+  const matched = demoAccount || customAccount;
   if (!matched) return null;
 
+  let validPassword = false;
+  if (pwOverrides[normalizedEmail]) {
+    validPassword = pwOverrides[normalizedEmail] === candidateHash;
+  } else if (matched.password_hash) {
+    validPassword = matched.password_hash === candidateHash;
+  } else if (matched.password) {
+    validPassword = matched.password === password;
+  }
+
+  if (!validPassword) return null;
+
   const overrides = loadOrgProfileOverrides()[matched.org_id] || {};
-  return {
+  const result = {
     ...matched,
     org_name: overrides.org_name || matched.org_name,
-    organizer_name: overrides.organizer_name ?? matched.organizer_name ?? '',
+    organizer_name:
+      matched.role === 'organizador'
+        ? (overrides.organizer_name ?? matched.organizer_name ?? '')
+        : (matched.display_name || matched.organizer_name || 'Personal de puerta'),
     org_type: overrides.org_type || matched.org_type || 'clases',
     contact_phone: overrides.contact_phone ?? matched.contact_phone ?? '',
   };
+  delete result.password;
+  delete result.password_hash;
+  return result;
 }
 
 /**
  * Lee la sesión de autenticación Staff actual (incluyendo org_id y role firmados en el token).
- * @returns {{
- *   token: string,
- *   email: string,
- *   org_id: string,
- *   org_name: string,
- *   role: 'organizador' | 'operador',
- *   operator_id: string,
- *   display_name: string
- * } | null}
  */
 export function getAuthSession() {
   try {
@@ -288,12 +425,13 @@ export function saveActiveContextForOrg(orgId, context) {
 }
 
 /**
- * Limpia los contextos activos guardados al reiniciar la demo.
+ * Limpia los contextos activos y overrides guardados al reiniciar la demo.
  */
 export function resetActiveContexts() {
   try {
     localStorage.removeItem(CONFIG.STORAGE_KEYS.ACTIVE_CONTEXT_BY_ORG);
     localStorage.removeItem(CONFIG.STORAGE_KEYS.ORG_PROFILES);
+    localStorage.removeItem(CONFIG.STORAGE_KEYS.DEMO_PASSWORD_OVERRIDES);
   } catch {
     // Ignorar error de almacenamiento
   }
