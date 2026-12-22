@@ -13,8 +13,8 @@ import {
   clearAuthSession,
   getActiveContextForOrg,
   saveActiveContextForOrg,
-} from './config.js?v=2.5';
-import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.5';
+} from './config.js?v=2.6';
+import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.6';
 import {
   listCourses,
   addCourseSession,
@@ -25,17 +25,17 @@ import {
   createOperator,
   requestPasswordReset,
   confirmPasswordReset,
-} from './api.js?v=2.5';
-import { initPwaSupport } from './pwa.js?v=2.5';
-import { esc, openModal, closeModal, confirmDialog } from './ui.js?v=2.5';
-import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.5';
+} from './api.js?v=2.6';
+import { initPwaSupport } from './pwa.js?v=2.6';
+import { esc, openModal, closeModal, confirmDialog } from './ui.js?v=2.6';
+import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.6';
 import {
   initScannerView,
   refreshScannerView,
   stopScannerCamera,
-} from './scannerView.js?v=2.5';
-import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.5';
-import { initReportsView, refreshReportsView } from './reportsView.js?v=2.5';
+} from './scannerView.js?v=2.6';
+import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.6';
+import { initReportsView, refreshReportsView } from './reportsView.js?v=2.6';
 
 const TAB_KEYS = ['courses', 'scanner', 'register', 'reports'];
 const ORGANIZER_ONLY_TABS = new Set(['courses', 'register', 'reports']);
@@ -116,6 +116,9 @@ const operatorsModal = document.getElementById('operators-modal');
 const operatorsCloseBtn = document.getElementById('operators-close-btn');
 const operatorsOrgIdEl = document.getElementById('operators-org-id');
 const operatorsListEl = document.getElementById('operators-list');
+const operatorAddTriggerWrap = document.getElementById('operator-add-trigger-wrap');
+const operatorShowFormBtn = document.getElementById('operator-show-form-btn');
+const operatorCancelFormBtn = document.getElementById('operator-cancel-form-btn');
 const createOperatorForm = document.getElementById('create-operator-form');
 const operatorNameInput = document.getElementById('operator-name-input');
 const operatorEmailInput = document.getElementById('operator-email-input');
@@ -436,7 +439,6 @@ function ensureViewsForRole(session) {
         else notifyActiveRoleViews();
         if (toastMsg) showToast(toastMsg);
       },
-      onOpenOperators: () => openOperatorsModal(),
     });
 
     initRegisterView({
@@ -1032,8 +1034,9 @@ async function renderOperatorsList() {
     const ops = Array.isArray(res.operators) ? res.operators : [];
     if (ops.length === 0) {
       operatorsListEl.innerHTML = `
-        <div class="bg-qp-canvas border border-dashed border-qp-border-strong rounded-xl p-4 text-center">
-          <p class="text-xs text-qp-text-secondary">Aún no tienes operadores en puerta. Crea el primero abajo para delegar el escaneo sin compartir datos personales.</p>
+        <div class="bg-qp-canvas border border-dashed border-qp-border-strong rounded-xl p-4 text-center space-y-1">
+          <p class="text-xs font-semibold text-qp-text-primary">Trabajas sin operadores adicionales</p>
+          <p class="text-xs text-qp-text-secondary">No necesitas crear ninguno si validas los pases tú mismo. Si algún evento requiere apoyo en puerta, agrégalo abajo.</p>
         </div>
       `;
       return;
@@ -1063,16 +1066,29 @@ async function renderOperatorsList() {
   }
 }
 
+function setOperatorFormVisible(visible) {
+  createOperatorForm?.classList.toggle('hidden', !visible);
+  operatorAddTriggerWrap?.classList.toggle('hidden', visible);
+  if (operatorFormError) operatorFormError.classList.add('hidden');
+  if (visible) {
+    operatorNameInput?.focus();
+  } else {
+    createOperatorForm?.reset();
+  }
+}
+
 function openOperatorsModal() {
   const session = getAuthSession();
   if (!session || session.role !== 'organizador' || !operatorsModal) return;
   if (operatorsOrgIdEl) operatorsOrgIdEl.textContent = session.org_id;
-  if (operatorFormError) operatorFormError.classList.add('hidden');
+  setOperatorFormVisible(false);
   openModal(operatorsModal, { onDismiss: closeOperatorsModal });
+  operatorsModal.querySelector('.qp-modal-panel')?.scrollTo(0, 0);
   renderOperatorsList();
 }
 
 function closeOperatorsModal() {
+  setOperatorFormVisible(false);
   if (operatorsModal) closeModal(operatorsModal);
 }
 
@@ -1080,6 +1096,11 @@ openOperatorsBtns.forEach((btn) => {
   btn.addEventListener('click', openOperatorsModal);
 });
 
+operatorShowFormBtn?.addEventListener('click', () => setOperatorFormVisible(true));
+operatorCancelFormBtn?.addEventListener('click', () => {
+  setOperatorFormVisible(false);
+  operatorShowFormBtn?.focus();
+});
 operatorsCloseBtn?.addEventListener('click', closeOperatorsModal);
 operatorsModal?.addEventListener('click', (event) => {
   if (event.target === operatorsModal) closeOperatorsModal();
@@ -1100,7 +1121,7 @@ createOperatorForm?.addEventListener('submit', async (event) => {
       email: operatorEmailInput?.value || '',
       temporary_password: operatorPasswordInput?.value || '',
     });
-    createOperatorForm.reset();
+    setOperatorFormVisible(false);
     await renderOperatorsList();
     showToast(`Operador ${created.display_name} creado (${created.email}).`);
   } catch (err) {

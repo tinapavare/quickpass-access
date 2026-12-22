@@ -21,7 +21,7 @@
 
   <!-- Tokens de identidad visual -->
   <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/app.css?v=2.5" />
+  <link rel="stylesheet" href="css/app.css?v=2.6" />
 
   <!-- Tailwind CSS CDN mapeado a los tokens --qp-* -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -586,14 +586,20 @@
       <!-- Barra lateral izquierda (Escritorio: lg:) -->
       <aside
         aria-label="Navegación principal"
-        class="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 bg-qp-surface border-r border-qp-border p-4 justify-between sticky top-0 h-screen"
+        class="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 bg-qp-surface border-r border-qp-border sticky top-0 h-screen overflow-hidden"
       >
-        <div class="space-y-6">
+        <!-- Zona superior navegable (desplazable solo en pantallas muy bajas) -->
+        <div class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
           <!-- Tarjeta superior Navy con perfil completo de la Organización y botón Editar -->
-          <div class="bg-qp-navy text-white rounded-xl p-4 shadow-qp-sm space-y-3">
+          <div class="bg-qp-navy text-white rounded-xl p-3.5 shadow-qp-sm space-y-2.5">
             <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-11 h-11 rounded-lg bg-white p-1.5 flex items-center justify-center shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <a
+                  href="index.html"
+                  title="Volver al portal de inicio"
+                  aria-label="Volver al portal de inicio"
+                  class="w-10 h-10 rounded-lg bg-white p-1.5 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
+                >
                   <img
                     src="assets/icon-96.png"
                     alt="QuickPass"
@@ -601,7 +607,7 @@
                     onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');"
                   />
                   <span class="hidden text-sm font-bold text-qp-navy">QP</span>
-                </div>
+                </a>
                 <div class="min-w-0">
                   <p id="sidebar-org-id" class="text-[11px] font-mono font-bold uppercase tracking-wider text-qp-cyan truncate">
                     ORG
@@ -627,7 +633,7 @@
               </button>
             </div>
 
-            <div class="pt-2.5 border-t border-white/10 space-y-1.5 text-xs">
+            <div class="pt-2 border-t border-white/10 space-y-1 text-xs">
               <div class="flex items-center justify-between gap-2">
                 <span id="sidebar-organizer-name" class="font-medium text-white truncate">Responsable</span>
                 <span
@@ -642,13 +648,13 @@
           </div>
 
           <!-- Navegación adaptativa según rol (Organizador: 4 vistas | Operador: solo Escáner) -->
-          <nav class="space-y-1.5">
+          <nav class="space-y-1">
             <button
               type="button"
               data-nav-tab="courses"
               data-nav-variant="desktop"
               data-role-only="organizador"
-              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm text-left transition-colors"
+              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-xl border text-sm text-left transition-colors"
             >
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
@@ -660,7 +666,7 @@
               type="button"
               data-nav-tab="scanner"
               data-nav-variant="desktop"
-              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm text-left transition-colors"
+              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-xl border text-sm text-left transition-colors"
             >
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
@@ -674,7 +680,7 @@
               data-nav-tab="register"
               data-nav-variant="desktop"
               data-role-only="organizador"
-              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm text-left transition-colors"
+              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-xl border text-sm text-left transition-colors"
             >
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z" />
@@ -687,56 +693,79 @@
               data-nav-tab="reports"
               data-nav-variant="desktop"
               data-role-only="organizador"
-              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm text-left transition-colors"
+              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-xl border text-sm text-left transition-colors"
             >
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
               </svg>
               <span>Resumen e Informes</span>
             </button>
+          </nav>
 
+          <!-- Acceso opcional a equipo en puerta (separado de las 4 vistas diarias) -->
+          <div data-role-only="organizador" class="pt-2.5 border-t border-qp-border space-y-1">
             <button
               type="button"
               data-action="open-operators"
-              data-role-only="organizador"
-              class="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-left text-qp-text-secondary hover:bg-qp-subtle hover:text-qp-navy transition-colors"
+              class="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border border-transparent text-sm text-left text-qp-text-secondary hover:bg-qp-subtle hover:text-qp-navy transition-colors"
             >
-              <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
-              </svg>
-              <span>Operadores en puerta</span>
+              <span class="flex items-center gap-3 min-w-0">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                </svg>
+                <span class="truncate">Operadores</span>
+              </span>
+              <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-qp-subtle text-qp-text-muted border border-qp-border">
+                Opcional
+              </span>
             </button>
-          </nav>
+          </div>
+
+          <!-- Utilidades secundarias (no desplazan Inicio ni Salir fuera de pantalla) -->
+          <div class="space-y-1">
+            <button
+              type="button"
+              data-pwa-install
+              class="hidden w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-xl transition-colors"
+            >
+              <span>Instalar app en este dispositivo</span>
+            </button>
+            <button
+              type="button"
+              data-action="reset-demo"
+              data-demo-only
+              data-role-only="organizador"
+              class="w-full min-h-[44px] px-3 py-2 text-xs font-medium text-qp-text-secondary hover:text-qp-text-primary hover:underline rounded-xl"
+            >
+              Reiniciar datos de la demo
+            </button>
+          </div>
         </div>
 
-        <!-- Pie del sidebar: Cerrar sesión -->
-        <div class="pt-4 border-t border-qp-border space-y-3">
-          <button
-            type="button"
-            data-pwa-install
-            class="hidden w-full min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-xl transition-colors"
-          >
-            <span>Instalar app en este dispositivo</span>
-          </button>
-          <button
-            type="button"
-            data-action="logout"
-            class="w-full min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-medium text-qp-text-secondary hover:text-qp-text-primary hover:bg-qp-subtle border border-qp-border rounded-xl transition-colors"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
-            </svg>
-            <span>Cerrar sesión</span>
-          </button>
-          <button
-            type="button"
-            data-action="reset-demo"
-            data-demo-only
-            data-role-only="organizador"
-            class="w-full min-h-[44px] px-3.5 py-2 text-xs font-medium text-qp-text-secondary hover:text-qp-text-primary hover:underline rounded-xl"
-          >
-            Reiniciar datos de la demo
-          </button>
+        <!-- Pie fijo siempre visible: Volver al inicio y Salir -->
+        <div class="shrink-0 p-3.5 pt-2.5 border-t border-qp-border bg-qp-surface space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <a
+              href="index.html"
+              title="Volver al portal de inicio"
+              class="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border rounded-xl transition-colors"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+              </svg>
+              <span>Inicio</span>
+            </a>
+            <button
+              type="button"
+              data-action="logout"
+              class="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-semibold text-qp-text-primary hover:text-qp-danger-text hover:bg-qp-danger-soft hover:border-qp-danger-border border border-qp-border-strong rounded-xl transition-colors"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+              </svg>
+              <span>Salir</span>
+            </button>
+          </div>
           <p class="text-[11px] text-center text-qp-text-muted">
             Powered by Ziruma Cloud Consulting
           </p>
@@ -750,12 +779,19 @@
         <header class="qp-safe-top sticky top-0 z-20 bg-qp-surface border-b border-qp-border shadow-qp-xs">
           <div class="max-w-6xl mx-auto px-4 py-2 lg:py-3 flex flex-wrap sm:flex-nowrap items-center lg:items-end gap-x-2.5 gap-y-2">
             <!-- Organización (< lg; en escritorio está en la barra lateral) -->
-            <div class="lg:hidden flex-1 sm:flex-initial sm:max-w-[30%] flex items-center gap-2 min-w-0">
-              <img
-                src="assets/icon-96.png"
-                alt=""
-                class="w-8 h-8 rounded-lg border border-qp-border object-contain bg-white shrink-0"
-              />
+            <div class="lg:hidden flex-1 sm:flex-initial sm:max-w-[30%] flex items-center gap-1.5 min-w-0">
+              <a
+                href="index.html"
+                title="Volver al portal de inicio"
+                aria-label="Volver al portal de inicio"
+                class="w-11 h-11 -ml-1.5 flex items-center justify-center rounded-lg shrink-0"
+              >
+                <img
+                  src="assets/icon-96.png"
+                  alt=""
+                  class="w-8 h-8 rounded-lg border border-qp-border object-contain bg-white"
+                />
+              </a>
               <div class="min-w-0">
                 <p id="mobile-org-name" class="text-sm font-bold text-qp-navy leading-tight truncate">QuickPass Access</p>
                 <p class="text-xs text-qp-text-secondary leading-tight truncate">
@@ -764,8 +800,19 @@
               </div>
             </div>
 
-            <!-- Perfil y salida (< lg) -->
+            <!-- Inicio, Perfil y salida (< lg) -->
             <div class="lg:hidden sm:order-last flex items-center gap-1.5 shrink-0">
+              <a
+                href="index.html"
+                title="Ir al portal de inicio"
+                aria-label="Ir al portal de inicio"
+                class="min-w-[44px] min-h-[44px] px-2 md:px-2.5 py-2 inline-flex items-center justify-center gap-1 text-xs font-semibold text-qp-navy border border-qp-border rounded-lg bg-qp-subtle hover:bg-qp-border whitespace-nowrap"
+              >
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+                </svg>
+                <span class="hidden md:inline">Inicio</span>
+              </a>
               <button
                 type="button"
                 data-action="open-profile"
@@ -777,7 +824,7 @@
               <button
                 type="button"
                 data-action="logout"
-                class="min-h-[44px] px-2.5 sm:px-3 py-2 text-xs font-semibold text-qp-text-secondary hover:text-qp-text-primary border border-qp-border rounded-lg bg-qp-surface whitespace-nowrap"
+                class="min-h-[44px] px-2.5 sm:px-3 py-2 text-xs font-semibold text-qp-text-primary hover:text-qp-danger-text hover:bg-qp-danger-soft border border-qp-border-strong rounded-lg bg-qp-surface whitespace-nowrap"
               >
                 Salir
               </button>
@@ -1033,7 +1080,7 @@
               type="button"
               class="min-h-[44px] px-1 py-2 text-xs font-semibold text-qp-navy hover:text-qp-primary hover:underline text-left"
             >
-              Gestionar operadores en puerta →
+              Operadores en puerta (opcional) →
             </button>
             <button
               id="profile-register-another-btn"
@@ -1085,7 +1132,7 @@
       <div class="sticky top-0 z-10 bg-qp-navy text-white px-5 sm:px-6 py-3 rounded-t-2xl flex items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="text-[11px] font-semibold uppercase tracking-wider text-qp-cyan">
-            Equipo de control de acceso
+            Apoyo en puerta · Opcional
           </p>
           <h2 id="operators-modal-title" class="text-lg font-bold text-white truncate">
             Operadores en puerta
@@ -1102,21 +1149,44 @@
       </div>
 
       <div class="p-5 sm:p-6 space-y-5">
-        <p class="text-xs text-qp-text-secondary leading-relaxed">
-          Los operadores solo pueden usar el <strong>Escáner en puerta</strong> para los eventos de tu organización (<span id="operators-org-id" class="font-mono font-semibold text-qp-navy">—</span>), sin acceso a correos personales, exportación ni anulación.
-        </p>
+        <div class="bg-qp-primary-soft border border-qp-primary-border rounded-xl p-3.5 text-xs text-qp-navy leading-relaxed space-y-1">
+          <p class="font-bold">Opcional: tú ya puedes escanear sin crear operadores.</p>
+          <p class="text-qp-text-secondary">
+            Con tu cuenta de organizador tienes acceso completo al <strong>Escáner en puerta</strong>. Agrega un operador solo si alguien te ayudará en la entrada para los eventos de <span id="operators-org-id" class="font-mono font-semibold text-qp-navy">—</span>, sin acceso a correos, exportación ni anulación.
+          </p>
+        </div>
 
         <!-- Lista de operadores actuales -->
         <div class="space-y-2">
           <h3 class="text-xs font-bold uppercase tracking-wide text-qp-text-muted">
-            Cuentas activas
+            Operadores activos
           </h3>
           <div id="operators-list" class="space-y-2"></div>
         </div>
 
-        <!-- Formulario para crear nuevo operador -->
-        <form id="create-operator-form" class="pt-4 border-t border-qp-border space-y-3.5" novalidate>
-          <h3 class="text-sm font-bold text-qp-text-primary">Agregar nuevo operador</h3>
+        <!-- Botón para desplegar el formulario solo si se necesita apoyo en puerta -->
+        <div id="operator-add-trigger-wrap" class="pt-2 border-t border-qp-border">
+          <button
+            id="operator-show-form-btn"
+            type="button"
+            class="w-full min-h-[44px] px-4 py-2.5 text-sm font-semibold text-qp-primary bg-qp-primary-soft hover:bg-qp-primary-border/50 border border-qp-primary-border rounded-xl transition-colors"
+          >
+            + Agregar operador en puerta
+          </button>
+        </div>
+
+        <!-- Formulario para crear nuevo operador (plegable) -->
+        <form id="create-operator-form" class="hidden pt-4 border-t border-qp-border space-y-3.5" novalidate>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-qp-text-primary">Nuevo operador en puerta</h3>
+            <button
+              id="operator-cancel-form-btn"
+              type="button"
+              class="min-h-[44px] -my-2 px-2.5 text-xs font-semibold text-qp-text-secondary hover:text-qp-text-primary rounded-lg"
+            >
+              Cancelar
+            </button>
+          </div>
 
           <div>
             <label for="operator-name-input" class="block text-sm font-medium text-qp-text-primary mb-1">
@@ -1192,6 +1262,6 @@
     class="qp-toast hidden pointer-events-none fixed inset-x-4 mx-auto w-fit max-w-md z-50 bg-qp-navy text-white text-sm font-medium text-center px-4 py-3 rounded-xl shadow-qp-md border border-white/20"
   ></div>
 
-  <script type="module" src="js/staffApp.js?v=2.5"></script>
+  <script type="module" src="js/staffApp.js?v=2.6"></script>
 </body>
 </html>

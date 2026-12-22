@@ -6,9 +6,9 @@
  * - Entrada manual de respaldo siempre visible (input 16px, controles >= 48px)
  */
 
-import { validateTicket, getCourseSummary, generateScanId } from './api.js?v=2.5';
-import { CONFIG, getAuthSession } from './config.js?v=2.5';
-import { esc } from './ui.js?v=2.5';
+import { validateTicket, getCourseSummary, generateScanId } from './api.js?v=2.6';
+import { CONFIG, getAuthSession } from './config.js?v=2.6';
+import { esc } from './ui.js?v=2.6';
 import {
   createQrScannerController,
   playSuccessTone,
@@ -17,7 +17,7 @@ import {
   vibrate,
   formatLocalDateTime,
   formatLocalTime,
-} from './qr.js?v=2.5';
+} from './qr.js?v=2.6';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });

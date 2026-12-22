@@ -3,7 +3,6 @@
  * - Lista exclusivamente los cursos/eventos de la organización autenticada (GET /courses)
  * - Permite crear eventos (POST /courses), agregar sesiones (POST /courses/{id}/sessions, M9)
  *   y archivar/reactivar eventos (PATCH /courses/{id}, M14)
- * - Acceso rápido a gestión de operadores en puerta (A4)
  */
 
 import {
@@ -11,16 +10,15 @@ import {
   createCourse,
   updateCourse,
   addCourseSession,
-} from './api.js?v=2.5';
-import { getAuthSession } from './config.js?v=2.5';
-import { esc, confirmDialog } from './ui.js?v=2.5';
+} from './api.js?v=2.6';
+import { getAuthSession } from './config.js?v=2.6';
+import { esc, confirmDialog } from './ui.js?v=2.6';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
 let onCourseCreatedFn = () => {};
 let onSelectCourseFn = () => {};
 let onCourseUpdatedFn = () => {};
-let onOpenOperatorsFn = () => {};
 let els = {};
 let orgCoursesCache = [];
 let showArchived = false;
@@ -73,22 +71,15 @@ function buildCoursesMarkup(container) {
             </span>
           </div>
           <p class="text-sm text-qp-text-secondary">
-            <span data-el="courses-count" class="font-semibold text-qp-navy qp-tabular">0 eventos</span> de <strong data-el="org-name" class="text-qp-navy">—</strong>. Solo tu equipo puede verlos.
+            <span data-el="courses-count" class="font-semibold text-qp-navy qp-tabular">0 eventos</span> de <strong data-el="org-name" class="text-qp-navy">—</strong>. Solo tu organización puede verlos.
           </p>
         </div>
 
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
-          <button
-            type="button"
-            data-el="open-operators-btn"
-            class="min-h-[44px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-qp-navy bg-qp-subtle hover:bg-qp-border border border-qp-border-strong rounded-xl whitespace-nowrap transition-colors"
-          >
-            Operadores
-          </button>
+        <div class="lg:hidden shrink-0">
           <button
             type="button"
             data-el="jump-to-form"
-            class="lg:hidden min-h-[44px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl whitespace-nowrap transition-colors"
+            class="w-full sm:w-auto min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-qp-primary hover:bg-qp-primary-hover rounded-xl whitespace-nowrap transition-colors"
           >
             + Crear evento
           </button>
@@ -124,7 +115,7 @@ function buildCoursesMarkup(container) {
           <div class="pb-3 border-b border-qp-border">
             <h3 class="text-base font-bold text-qp-text-primary">Crear nuevo evento</h3>
             <p class="text-xs text-qp-text-secondary mt-0.5">
-              Quedará disponible al instante para todos los operadores de tu organización.
+              Quedará listo para registrar asistentes y validar ingresos desde el escáner.
             </p>
           </div>
 
@@ -223,7 +214,6 @@ function buildCoursesMarkup(container) {
   els = {
     orgBadge: container.querySelector('[data-el="org-badge"]'),
     orgName: container.querySelector('[data-el="org-name"]'),
-    openOperatorsBtn: container.querySelector('[data-el="open-operators-btn"]'),
     jumpToForm: container.querySelector('[data-el="jump-to-form"]'),
     formSection: container.querySelector('[data-el="form-section"]'),
     coursesCount: container.querySelector('[data-el="courses-count"]'),
@@ -458,7 +448,6 @@ export function initCoursesView({
   onCourseCreated = () => {},
   onSelectCourse = () => {},
   onCourseUpdated = () => {},
-  onOpenOperators = () => {},
 }) {
   if (!container) return;
   mountedContainer = container;
@@ -466,7 +455,6 @@ export function initCoursesView({
   onCourseCreatedFn = onCourseCreated;
   onSelectCourseFn = onSelectCourse;
   onCourseUpdatedFn = onCourseUpdated;
-  onOpenOperatorsFn = onOpenOperators;
 
   buildCoursesMarkup(container);
 
@@ -483,7 +471,6 @@ export function initCoursesView({
   });
 
   els.jumpToForm.addEventListener('click', focusNewCourseForm);
-  els.openOperatorsBtn.addEventListener('click', () => onOpenOperatorsFn());
 
   els.toggleArchivedBtn.addEventListener('click', () => {
     showArchived = !showArchived;

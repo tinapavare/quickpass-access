@@ -6,14 +6,14 @@
  *   botón "Copiar enlace del pase" ("¡Copiado!") y "Descargar QR (PNG)"
  */
 
-import { registerTicket } from './api.js?v=2.5';
-import { renderQr, downloadQrPng } from './qr.js?v=2.5';
+import { registerTicket } from './api.js?v=2.6';
+import { renderQr, downloadQrPng } from './qr.js?v=2.6';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.5';
+} from './share.js?v=2.6';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });

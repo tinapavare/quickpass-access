@@ -4,7 +4,7 @@
  * caché estática de respaldo si no hay conexión, evitando código desactualizado.
  */
 
-const CACHE_NAME = 'quickpass-shell-v2.5';
+const CACHE_NAME = 'quickpass-shell-v2.7';
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL_ASSETS = [
   './index.html',
@@ -36,7 +36,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(SHELL_ASSETS))
-      .catch(() => {})
+      .catch(() => { })
   );
   self.skipWaiting();
 });
@@ -80,7 +80,7 @@ async function networkFirst(event, url) {
     }
     return response;
   });
-  event.waitUntil(network.catch(() => {}));
+  event.waitUntil(network.catch(() => { }));
 
   const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, null));
   try {

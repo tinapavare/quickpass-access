@@ -9,22 +9,22 @@
  * - Bloque inferior: Cursos recientes en este dispositivo (1 clic)
  */
 
-import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.5';
-import { getAuthSession } from './config.js?v=2.5';
-import { esc, openModal, closeModal } from './ui.js?v=2.5';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.5';
+import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.6';
+import { getAuthSession } from './config.js?v=2.6';
+import { esc, openModal, closeModal } from './ui.js?v=2.6';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.6';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.5';
+} from './share.js?v=2.6';
 import {
   exportSessionCsv,
   exportCourseCsv,
   downloadSessionPdf,
   downloadCoursePdf,
-} from './reportExporter.js?v=2.5';
+} from './reportExporter.js?v=2.6';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });

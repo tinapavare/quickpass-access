@@ -3,10 +3,10 @@
  * Consume únicamente GET /tickets/{ticket_id} (PublicTicket, RN-03).
  */
 
-import { getTicket } from './api.js?v=2.5';
-import { CONFIG } from './config.js?v=2.5';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.5';
-import { initPwaSupport } from './pwa.js?v=2.5';
+import { getTicket } from './api.js?v=2.6';
+import { CONFIG } from './config.js?v=2.6';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.6';
+import { initPwaSupport } from './pwa.js?v=2.6';
 
 const lookupForm = document.getElementById('public-lookup-form');
 const ticketInput = document.getElementById('ticket-id-input');

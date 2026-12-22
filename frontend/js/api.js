@@ -32,13 +32,13 @@ import {
   listOrgOperatorsFromStore,
   hashDemoPassword,
   updateDemoAccountPassword,
-} from './config.js?v=2.5';
+} from './config.js?v=2.6';
 import {
   loadMockCourses,
   saveMockCourses,
   loadMockTickets,
   saveMockTickets,
-} from './mockData.js?v=2.5';
+} from './mockData.js?v=2.6';
 
 const COURSE_ID_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
 const SESSION_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
