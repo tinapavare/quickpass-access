@@ -1,29 +1,29 @@
-# QuickPass Access (v2.1 — Multi-Tenant SaaS)
+# QuickPass Access (v2.2 — Multi-Tenant SaaS)
 
 **Powered by Ziruma Cloud Consulting · Grupo 5**
 
-Plataforma **100% Serverless (AWS Free Tier — $0 USD en reposo)** para registro de asistentes, emisión de pases digitales QR, validación atómica en puerta (`< 200 ms`) y generación en cliente de informes **PDF** y exportaciones **CSV** estructurados por **organización (`org_id`)** y **sesiones (`course_id + session_id`)**.
+Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** para registro de asistentes, emisión de pases digitales QR, validación atómica en puerta (`< 200 ms`, idempotente con `scan_id`) y generación en cliente de informes **PDF** y exportaciones **CSV** estructurados por **organización (`org_id`)** y **sesiones (`course_id + session_id`)**.
 
 ---
 
 ## Características principales
 
-- **Arquitectura SaaS Multi-Tenant (Pool Model):** Aislamiento criptográfico por organización mediante el claim inmutable `custom:org_id` firmado en el ID Token de Amazon Cognito y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, con bloqueo anti-IDOR (`403 FORBIDDEN_ORG`).
-- **Auto-registro y perfil editable de organizadores:** Cualquier docente particular (clases de cocina, estética, idiomas), academia o gestor de reuniones puede registrar su organización en `staff.html` (`POST /orgs/register`), editar su perfil (`PATCH /orgs/profile`) y crear su catálogo privado de eventos y sesiones (`GET/POST /courses`).
+- **Arquitectura SaaS Multi-Tenant (Pool Model):** Aislamiento lógico estricto con token firmado mediante el claim inmutable `custom:org_id` en el ID Token de Amazon Cognito (`write_attributes` bloqueado) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, con bloqueo anti-IDOR (`403 FORBIDDEN_ORG`).
+- **Auto-registro, perfil editable y gestión de operadores (`qp-orgs`):** Cualquier docente particular (clases de cocina, estética, idiomas), academia o gestor de reuniones puede registrar su organización en `staff.html` (`POST /orgs/register`), recuperar su contraseña, editar su perfil (`GET/PATCH /orgs/profile`), crear operadores en puerta (`GET/POST /orgs/operators`) y administrar eventos, sesiones y archivado (`GET/POST /courses`, `PATCH /courses/{id}`, `POST /courses/{id}/sessions`).
 - **Control de acceso por roles (RBAC / Habeas Data):**
-  - **Asistente (Público):** Consulta su pase digital (`index.html?ticket=QP-XXXX-XXXX`) sin instalar aplicaciones y sin exponer correos ni metadatos internos (`RN-03`).
-  - **Operador en puerta (`Operador`):** Interfaz dedicada exclusivamente al escáner QR y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones.
-  - **Organizador (`Organizador`):** Gestión completa de eventos, registro, envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación irreversible y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
-- **Web App Móvil + PWA Instalable (Android / iOS):** Incluye `manifest.webmanifest` y Service Worker (`sw.js`) para instalar el ícono de QuickPass en la pantalla de inicio del celular a pantalla completa (`standalone`).
+  - **Asistente (Público):** Consulta su pase digital (`index.html?ticket=QP-XXXX-XXXX`, códigos de 40 bits anti-enumeración) sin instalar aplicaciones, con respaldo local sin conexión y sin exponer correos ni metadatos internos (`RN-03`).
+  - **Operador en puerta (`Operador`):** Interfaz dedicada exclusivamente al escáner QR en modo puerta (resultado a pantalla completa, sin relectura del mismo pase, idempotencia con `scan_id`) y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones.
+  - **Organizador (`Organizador`):** Gestión completa de eventos, sesiones, archivado, operadores, registro con aviso de privacidad Habeas Data, envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación con trazabilidad (`cancelled_at`, `cancelled_by`) y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
+- **Web App Móvil + PWA Instalable (Android / iOS):** Incluye manifiestos separados (`manifest.webmanifest` y `manifest-staff.webmanifest`) y Service Worker (`sw.js`) Network-First para instalar QuickPass en la pantalla de inicio del celular a pantalla completa (`standalone`).
 
 ## Estado del proyecto
 
 | Fase | Estado |
 | :--- | :--- |
-| 1. Interfaz gráfica (maqueta con datos simulados) | En curso |
-| 2. Contrato API y especificación | v2.1.0 definida; se ajustará al cerrar la interfaz |
-| 3. Backend (Lambda Python 3.12 + DynamoDB) | Pendiente |
-| 4. Terraform, CloudWatch y GitHub Actions | Pendiente |
+| 1. Interfaz gráfica v2.5 (auditoría + pantallas + responsive 320–1366 px) | Completa en modo maqueta |
+| 2. Contrato API (`docs/openapi.yaml`) | v2.2.0 definida (14 operaciones, 7 Lambdas) |
+| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Pendiente |
+| 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
 
 > **Límite de la maqueta:** los datos viven en el navegador donde se crean. Un pase enviado por WhatsApp no abre en otro teléfono hasta conectar el backend.
 
@@ -36,7 +36,7 @@ quickpass-access/
 ├── .antigravity/
 │   └── rules.md                     # Reglas arquitectónicas y de diseño del proyecto
 ├── docs/
-│   └── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.1.0)
+│   └── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.2.0)
 ├── frontend/
 │   ├── assets/                      # Íconos optimizados (icon-*.png), logo del informe y originales
 │   ├── css/tokens.css               # Sistema de diseño (--qp-*) WCAG 2.1 AA/AAA

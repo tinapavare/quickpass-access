@@ -1,20 +1,24 @@
 openapi: 3.0.3
 info:
   title: QuickPass Access API (Multi-Tenant SaaS)
-  version: 2.1.0
+  version: 2.2.0
   description: >
-    Contrato oficial REST de QuickPass Access v2.1 (Modelo SaaS Multi-Tenant Pool Model por Sesiones).
-    Diseñado para operar 100% Serverless en AWS Free Tier (API Gateway + Cognito JWT + 6 Lambdas Python 3.12 + 2 tablas DynamoDB).
-    Aislamiento lógico estricto entre organizaciones mediante el claim inmutable `custom:org_id` firmado en el ID Token de Amazon Cognito
-    y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, complementado con control de acceso por roles (`Organizador` y `Operador`).
-    Todas las marcas de tiempo se almacenan y transmiten en UTC ISO-8601 (RN-08); la conversión a zona horaria local,
-    renderizado QR, envío directo ($0 vía WhatsApp/mailto), Informe PDF y Exportación CSV se ejecutan en el cliente.
+    Contrato oficial REST de QuickPass Access v2.2 (Modelo SaaS Multi-Tenant Pool Model por Sesiones).
+    Diseñado para operar 100% Serverless en AWS (USD 0 en reposo y centavos por evento: CloudFront + OAC -> S3 privado y `/api/*` -> API Gateway REST + Cognito JWT + 7 Lambdas Python 3.12 + 2 tablas DynamoDB On-Demand + CloudWatch, sin WAF ni Route 53).
+    Aislamiento lógico estricto entre organizaciones mediante el claim inmutable `custom:org_id` firmado en el ID Token de Amazon Cognito (`write_attributes` bloqueado) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, complementado con control de acceso por roles (`Organizador` y `Operador`).
+    Unicidad de inscripción garantizada mediante `TransactWriteItems` con ítem candado `ENR#<hash(org_id, course_id, session_id, attendee_id)>` y códigos de pase `QP-XXXX-XXXX` de 40 bits de entropía (32 símbolos sin I, L, O, U).
+    Todas las marcas de tiempo se almacenan y transmiten en UTC ISO-8601 (RN-08); la conversión a zona horaria local, renderizado QR, envío directo ($0 vía WhatsApp/mailto), Informe PDF y Exportación CSV se ejecutan en el cliente.
   contact:
     name: Ziruma Cloud Consulting - Equipo de Ingeniería Cloud (Grupo 5)
 
 servers:
+  - url: https://{cloudfrontDomain}/api
+    description: Amazon CloudFront (mismo origen que el frontend, sin preflight CORS)
+    variables:
+      cloudfrontDomain:
+        default: dxxxxxxxxxxxx.cloudfront.net
   - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
-    description: Amazon API Gateway REST API
+    description: Amazon API Gateway REST API (acceso directo)
     variables:
       apiId:
         default: xxxxxxxxxx
@@ -25,13 +29,13 @@ servers:
 
 tags:
   - name: Organizations
-    description: Alta autoservicio de nuevas organizaciones, docentes o gestores de eventos (`org_id` generado en servidor).
+    description: Auto-registro de organizaciones, gestión de perfil (`SK="#PROFILE"`) y alta de operadores de puerta (`qp-orgs`).
   - name: Courses
-    description: Gestión y catálogo de cursos/eventos aislados por organización (`org_id` extraído del JWT).
+    description: Catálogo de eventos, sesiones y estado (`activo`/`archivado`) aislados por organización (`qp-courses`).
   - name: Tickets
-    description: Emisión, consulta móvil pública, validación atómica anti-IDOR en puerta y anulación de pases por sesión.
+    description: Emisión transaccional con candado anti-duplicado, consulta pública móvil, validación atómica idempotente en puerta y anulación (`qp-register-ticket`, `qp-get-ticket`, `qp-validate-ticket`, `qp-cancel-ticket`).
   - name: Reports
-    description: Aforo en tiempo real por sesión y consolidado acumulado del curso dentro de la organización autenticada.
+    description: Aforo en tiempo real por sesión y consolidado acumulado del curso dentro de la organización autenticada (`qp-course-summary`).
 
 components:
   securitySchemes:
@@ -41,8 +45,52 @@ components:
       bearerFormat: JWT
       description: >
         ID Token JWT emitido por Amazon Cognito User Pool. Contiene obligatoriamente los claims firmados
-        `custom:org_id` (identificador inmutable de la organización/tenant) y `cognito:groups` (`Organizador` u `Operador`).
-        El backend ignora cualquier `org_id` enviado por el cliente y confía únicamente en este token verificado por API Gateway.
+        `custom:org_id` (inmutable, excluido de `write_attributes`) y `cognito:groups` (`Organizador` u `Operador`).
+        El backend ignora cualquier `org_id` enviado por el cliente y confía únicamente en este token verificado por API Gateway; cada Lambda valida el rol requerido.
+
+  responses:
+    BadRequest:
+      description: Petición o payload inválido (`INVALID_PAYLOAD`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Token JWT ausente, inválido o expirado (`UNAUTHORIZED`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Acceso denegado por aislamiento entre organizaciones (`FORBIDDEN_ORG`) o rol insuficiente (`FORBIDDEN_ROLE`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ForbiddenErrorResponse'
+    NotFound:
+      description: Recurso no encontrado dentro del alcance autorizado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Conflicto de negocio o estado terminal (duplicado, sesión incorrecta, anulado o archivado).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConflictErrorResponse'
+    TooManyRequests:
+      description: Límite de tráfico (throttling) excedido en API Gateway (`TOO_MANY_REQUESTS`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Error interno inesperado del servidor (`INTERNAL_ERROR`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
     StaffRole:
@@ -52,12 +100,44 @@ components:
         - operador
       description: Rol operativo derivado del grupo de Amazon Cognito (`cognito:groups`).
 
+    OrgType:
+      type: string
+      enum:
+        - clases
+        - academia
+        - reunion
+        - empresa
+
+    ErrorCode:
+      type: string
+      description: Catálogo único de códigos de error máquina devueltos por las Lambdas y Gateway Responses.
+      enum:
+        - INVALID_PAYLOAD
+        - UNAUTHORIZED
+        - FORBIDDEN_ORG
+        - FORBIDDEN_ROLE
+        - TICKET_NOT_FOUND
+        - COURSE_NOT_FOUND
+        - SESSION_NOT_FOUND
+        - ALREADY_USED
+        - WRONG_SESSION
+        - TICKET_CANCELLED
+        - ALREADY_CANCELLED
+        - DUPLICATE_ENROLLMENT
+        - COURSE_ALREADY_EXISTS
+        - COURSE_ARCHIVED
+        - SESSION_ALREADY_EXISTS
+        - EMAIL_ALREADY_REGISTERED
+        - TOO_MANY_REQUESTS
+        - INTERNAL_ERROR
+
     RegisterOrganizationRequest:
       type: object
       required:
         - org_name
         - email
         - password
+        - privacy_accepted
       properties:
         org_name:
           type: string
@@ -65,15 +145,32 @@ components:
           maxLength: 100
           description: Nombre de la academia, docente particular o entidad organizadora.
           example: Clases de Cocina Doña Marta
+        organizer_name:
+          type: string
+          maxLength: 80
+          description: Nombre del responsable o docente principal.
+          example: Marta Gómez
+        org_type:
+          $ref: '#/components/schemas/OrgType'
+        contact_phone:
+          type: string
+          maxLength: 40
+          example: '+57 300 123 4567'
         email:
           type: string
           format: email
           example: marta.cocina@ejemplo.com
         password:
           type: string
-          minLength: 6
+          minLength: 8
           maxLength: 128
+          description: Mínimo 8 caracteres (política de Amazon Cognito).
           example: Segura2026!
+        privacy_accepted:
+          type: boolean
+          enum:
+            - true
+          description: Confirmación expresa de aceptación del aviso de privacidad y tratamiento de datos (Habeas Data).
 
     UpdateOrganizationProfileRequest:
       type: object
@@ -90,13 +187,7 @@ components:
           maxLength: 80
           example: Marta Gómez
         org_type:
-          type: string
-          enum:
-            - clases
-            - academia
-            - reunion
-            - empresa
-          example: clases
+          $ref: '#/components/schemas/OrgType'
         contact_phone:
           type: string
           maxLength: 40
@@ -107,26 +198,127 @@ components:
       required:
         - org_id
         - org_name
+        - organizer_name
+        - org_type
         - email
         - role
         - created_at
       properties:
         org_id:
           type: string
-          description: Identificador único de organización generado en servidor y estampado como `custom:org_id` en Cognito.
+          pattern: '^ORG-[A-Z0-9-]{4,32}$'
+          description: Identificador único de organización generado en servidor (`ORG-XXXX-XXXX`) y estampado como `custom:org_id` inmutable en Cognito.
           example: ORG-CLASES-4F92
         org_name:
           type: string
           example: Clases de Cocina Doña Marta
+        organizer_name:
+          type: string
+          example: Marta Gómez
+        org_type:
+          $ref: '#/components/schemas/OrgType'
+        contact_phone:
+          type: string
+          example: '+57 300 123 4567'
         email:
           type: string
+          format: email
           example: marta.cocina@ejemplo.com
         role:
           $ref: '#/components/schemas/StaffRole'
+        operator_id:
+          type: string
+          example: org-4f92a1b2
+        display_name:
+          type: string
+          example: Organizador · Clases de Cocina Doña Marta
         created_at:
           type: string
           format: date-time
           example: '2026-12-21T15:30:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-22T10:00:00Z'
+
+    CreateOperatorRequest:
+      type: object
+      required:
+        - display_name
+        - email
+        - temporary_password
+      properties:
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 80
+          description: Nombre o puesto del operador en puerta.
+          example: Portería Principal
+        email:
+          type: string
+          format: email
+          example: puerta2@nails.demo
+        temporary_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Contraseña inicial asignada al operador en Cognito (mínimo 8 caracteres).
+          example: Puerta2026!
+
+    OperatorAccount:
+      type: object
+      required:
+        - operator_id
+        - org_id
+        - display_name
+        - email
+        - role
+        - status
+        - created_at
+      properties:
+        operator_id:
+          type: string
+          example: nails-puerta-02
+        org_id:
+          type: string
+          example: ORG-NAILS-CO
+        display_name:
+          type: string
+          example: Portería Principal
+        email:
+          type: string
+          format: email
+          example: puerta2@nails.demo
+        role:
+          type: string
+          enum:
+            - operador
+          example: operador
+        status:
+          type: string
+          enum:
+            - activo
+            - inactivo
+          example: activo
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-12-22T10:15:00Z'
+
+    OperatorListResponse:
+      type: object
+      required:
+        - org_id
+        - operators
+      properties:
+        org_id:
+          type: string
+          example: ORG-NAILS-CO
+        operators:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorAccount'
 
     CourseStatus:
       type: string
@@ -178,6 +370,11 @@ components:
           type: string
           format: date-time
           example: '2026-12-15T12:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-22T10:20:00Z'
 
     CreateCourseRequest:
       type: object
@@ -190,7 +387,7 @@ components:
           minLength: 2
           maxLength: 64
           pattern: '^[A-Za-z0-9_-]+$'
-          example: TALLER- NAILART-ENE
+          example: TALLER-NAILART-ENE
         course_name:
           type: string
           minLength: 3
@@ -207,6 +404,31 @@ components:
           example:
             - S01
             - S02
+
+    UpdateCourseRequest:
+      type: object
+      description: Actualiza el nombre legible o el estado operativo (`activo`/`archivado`) de un curso.
+      properties:
+        course_name:
+          type: string
+          minLength: 3
+          maxLength: 120
+          example: Taller Intensivo de Manicura Rusa (Edición Dic)
+        status:
+          $ref: '#/components/schemas/CourseStatus'
+
+    AddCourseSessionRequest:
+      type: object
+      required:
+        - session_id
+      properties:
+        session_id:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: Identificador de la nueva sesión a agregar al curso (máximo 30 sesiones por curso).
+          example: S04
 
     CourseListResponse:
       type: object
@@ -249,7 +471,7 @@ components:
           minLength: 1
           maxLength: 32
           pattern: '^[A-Za-z0-9_-]+$'
-          description: Identificador de la sesión o jornada (usar S01 para eventos de un solo día).
+          description: Identificador de una sesión declarada en el curso (si no existe, responde `404 SESSION_NOT_FOUND`).
           example: S01
         attendee_id:
           type: string
@@ -262,6 +484,10 @@ components:
           minLength: 2
           maxLength: 120
           example: Laura Martínez
+        privacy_accepted:
+          type: boolean
+          description: Constancia de autorización de tratamiento de datos personales del asistente (Habeas Data).
+          example: true
 
     ValidateTicketRequest:
       type: object
@@ -277,6 +503,14 @@ components:
           type: string
           description: Sesión activa del día seleccionada por el operador (RN-04).
           example: S01
+        scan_id:
+          type: string
+          maxLength: 64
+          description: >
+            Identificador idempotente opcional por intento de validación en puerta. Si DynamoDB marcó el pase
+            como `ingresado` con este mismo `scan_id` pero la respuesta se perdió por red inestable, el reintento
+            responde `200 OK` en lugar de `409 ALREADY_USED`.
+          example: scan-9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
 
     Ticket:
       type: object
@@ -292,7 +526,8 @@ components:
       properties:
         ticket_id:
           type: string
-          description: Código aleatorio de alta entropía (anti-enumeración).
+          pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
+          description: Código aleatorio de 40 bits de entropía (32 símbolos Crockford sin I, L, O, U; anti-enumeración).
           example: QP-9F4A-8C12
         org_id:
           type: string
@@ -301,6 +536,11 @@ components:
         course_id:
           type: string
           example: CURSO-MANICURA-DIC
+        course_name:
+          type: string
+          nullable: true
+          description: Copia desnormalizada del nombre del curso al emitir el pase para responder `GET /tickets/{ticket_id}` en un solo `GetItem`.
+          example: Taller Intensivo de Manicura Rusa
         session_id:
           type: string
           example: S01
@@ -326,8 +566,19 @@ components:
         operator_id:
           type: string
           nullable: true
-          description: Identificador del operador extraído del claim del JWT de Cognito.
+          description: Identificador del operador que validó el ingreso en puerta (extraído del JWT).
           example: nails-puerta-01
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fecha y hora de anulación en UTC ISO-8601 (solo cuando `status == anulado`).
+          example: null
+        cancelled_by:
+          type: string
+          nullable: true
+          description: Identificador del organizador que anuló el pase (solo cuando `status == anulado`).
+          example: null
 
     PublicTicket:
       type: object
@@ -342,6 +593,7 @@ components:
       properties:
         ticket_id:
           type: string
+          pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
           example: QP-9F4A-8C12
         course_id:
           type: string
@@ -547,8 +799,7 @@ components:
         - message
       properties:
         error_code:
-          type: string
-          example: TICKET_NOT_FOUND
+          $ref: '#/components/schemas/ErrorCode'
         message:
           type: string
           example: No se encontró un pase con el ticket_id especificado.
@@ -584,11 +835,17 @@ components:
             - ALREADY_CANCELLED
             - DUPLICATE_ENROLLMENT
             - COURSE_ALREADY_EXISTS
+            - COURSE_ARCHIVED
+            - SESSION_ALREADY_EXISTS
             - EMAIL_ALREADY_REGISTERED
         message:
           type: string
         ticket_status:
-          $ref: '#/components/schemas/TicketStatus'
+          type: string
+          enum:
+            - registrado
+            - ingresado
+            - anulado
           nullable: true
         ticket_course_id:
           type: string
@@ -609,12 +866,13 @@ paths:
     post:
       tags:
         - Organizations
-      summary: Registrar nueva organización o docente particular en modo autoservicio (RF-08, RN-09)
+      summary: Registrar nueva organización o docente particular (RF-08, RN-09)
       operationId: registerOrganization
       description: >
-        Endpoint público con throttling estricto en API Gateway que permite a una academia, docente particular
-        u organizador de eventos crear su espacio aislado. Genera en servidor un `org_id` único e inmutable
-        (`ORG-XXXX-XXXX`), registra al usuario en Amazon Cognito con `custom:org_id` y lo asigna al grupo `Organizador`.
+        Atendido por la Lambda dedicada `qp-orgs` (rol IAM separado del catálogo). Endpoint público con
+        throttling estricto en API Gateway. Genera en servidor un `org_id` único e inmutable (`ORG-XXXX-XXXX`),
+        crea el usuario en Amazon Cognito con `custom:org_id` en el grupo `Organizador` y guarda el perfil en
+        `quickpass_courses` con `PK = org_id, SK = "#PROFILE"`.
       security: []
       requestBody:
         required: true
@@ -630,29 +888,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrganizationAccountResponse'
         '400':
-          description: Payload inválido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '409':
-          description: El correo electrónico ya se encuentra registrado (`EMAIL_ALREADY_REGISTERED`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConflictErrorResponse'
+          $ref: '#/components/responses/Conflict'
         '429':
-          description: Límite de tráfico (throttling) excedido en API Gateway.
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /orgs/profile:
+    get:
+      tags:
+        - Organizations
+      summary: Obtener perfil persistido de la organización autenticada (`qp-orgs`)
+      operationId: getOrganizationProfile
+      description: >
+        Lee el ítem `PK = jwt.custom:org_id, SK = "#PROFILE"` en `quickpass_courses` para que el frontend
+        recupere siempre el nombre actualizado, responsable, tipo y teléfono al recargar sesión.
+      security:
+        - CognitoJWT: []
+      responses:
+        '200':
+          description: Perfil actual de la organización.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
     patch:
       tags:
         - Organizations
-      summary: Actualizar perfil descriptivo de la organización autenticada (solo Organizador)
+      summary: Actualizar perfil descriptivo de la organización (solo Organizador, `qp-orgs`)
       operationId: updateOrganizationProfile
       description: >
-        Permite al rol `Organizador` editar nombre legible de la entidad, nombre del responsable,
-        tipo de actividad y teléfono de contacto. El identificador `org_id` es inmutable.
+        Actualiza el ítem `PK = jwt.custom:org_id, SK = "#PROFILE"`. El identificador `org_id` es inmutable.
       security:
         - CognitoJWT: []
       requestBody:
@@ -669,11 +946,77 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrganizationAccountResponse'
         '400':
-          description: Payload inválido.
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT inválido.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Rol `Operador` sin permisos para modificar el perfil de la organización.
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /orgs/operators:
+    get:
+      tags:
+        - Organizations
+      summary: Listar operadores en puerta de la organización autenticada (solo Organizador, `qp-orgs`)
+      operationId: listOperators
+      description: >
+        Retorna exclusivamente los operadores pertenecientes a `jwt.custom:org_id` (`SK` con prefijo `#OPERATOR#`).
+      security:
+        - CognitoJWT: []
+      responses:
+        '200':
+          description: Listado de operadores de la organización.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      tags:
+        - Organizations
+      summary: Crear cuenta de Operador en puerta para la organización autenticada (solo Organizador, `qp-orgs`)
+      operationId: createOperator
+      description: >
+        Exclusivo para el grupo `Organizador`. Crea el usuario en Amazon Cognito con `custom:org_id = jwt.org_id`
+        y lo asigna únicamente al grupo `Operador` (acceso exclusivo al escáner de puerta sin PII).
+      security:
+        - CognitoJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOperatorRequest'
+      responses:
+        '201':
+          description: Cuenta de Operador creada exitosamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /courses:
     get:
@@ -682,8 +1025,8 @@ paths:
       summary: Listar cursos/eventos de la organización autenticada (RF-11, RN-09)
       operationId: listCourses
       description: >
-        Ejecuta Query sobre `quickpass_courses` usando exclusivamente `PK = jwt.custom:org_id` vía `qp-courses`.
-        Disponible para roles `Organizador` y `Operador` de la misma organización.
+        Ejecuta Query sobre `quickpass_courses` usando exclusivamente `PK = jwt.custom:org_id` vía `qp-courses`,
+        excluyendo los ítems internos `#PROFILE` y `#OPERATOR#*`. Disponible para `Organizador` y `Operador`.
       security:
         - CognitoJWT: []
       responses:
@@ -694,7 +1037,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/CourseListResponse'
         '401':
-          description: Token JWT ausente, inválido o sin claim `custom:org_id`.
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     post:
       tags:
@@ -702,8 +1049,8 @@ paths:
       summary: Crear un nuevo curso/evento en la organización autenticada (RF-11, RN-09)
       operationId: createCourse
       description: >
-        Crea un curso en `quickpass_courses` bajo `PK = jwt.custom:org_id` y `SK = course_id` con ` attribute_not_exists(course_id)`.
-        Exclusivo para el grupo `Organizador` (rechaza con 403 `FORBIDDEN_ROLE` a `Operador`).
+        Crea un curso en `quickpass_courses` bajo `PK = jwt.custom:org_id` y `SK = course_id` con `attribute_not_exists(course_id)`.
+        Exclusivo para el grupo `Organizador`.
       security:
         - CognitoJWT: []
       requestBody:
@@ -720,36 +1067,120 @@ paths:
               schema:
                 $ref: '#/components/schemas/Course'
         '400':
-          description: Payload inválido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT ausente o inválido.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: El usuario autenticado tiene rol `Operador` y no puede crear eventos.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ForbiddenErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: Ya existe un curso con ese `course_id` dentro de la misma organización.
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /courses/{course_id}:
+    patch:
+      tags:
+        - Courses
+      summary: Actualizar nombre o estado (archivar/reactivar) de un evento (solo Organizador)
+      operationId: updateCourse
+      description: >
+        Permite al `Organizador` actualizar `course_name` o cambiar `status` entre `activo` y `archivado`.
+        Un evento `archivado` rechaza nuevos registros y validaciones en puerta (`409 COURSE_ARCHIVED`), pero conserva sus informes consultables.
+      security:
+        - CognitoJWT: []
+      parameters:
+        - name: course_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: CURSO-MANICURA-DIC
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCourseRequest'
+      responses:
+        '200':
+          description: Curso actualizado exitosamente.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ConflictErrorResponse'
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /courses/{course_id}/sessions:
+    post:
+      tags:
+        - Courses
+      summary: Agregar una sesión a un evento existente (solo Organizador)
+      operationId: addCourseSession
+      description: >
+        Agrega un nuevo `session_id` a la lista `sessions` del curso (máximo 30 sesiones, sin duplicados).
+        Rechaza con `409 COURSE_ARCHIVED` si el curso está archivado o `409 SESSION_ALREADY_EXISTS` si ya existe.
+      security:
+        - CognitoJWT: []
+      parameters:
+        - name: course_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: CURSO-MANICURA-DIC
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCourseSessionRequest'
+      responses:
+        '200':
+          description: Curso actualizado con la nueva sesión.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /tickets:
     post:
       tags:
         - Tickets
-      summary: Registrar asistente en un curso y sesión de la organización (RF-01, RN-05, RN-06, RN-09)
+      summary: Registrar asistente en un curso y sesión (RF-01, RN-05, RN-06, RN-09)
       operationId: registerTicket
       description: >
         Exclusivo para rol `Organizador`. Verifica que `(jwt.org_id, course_id)` exista en `quickpass_courses`,
-        normaliza `attendee_id`, valida unicidad en el GSI `org-course-session-index` (`org_course_pk = "<org_id>#<course_id>"`)
-        y estampa `org_id = jwt.org_id` en el pase creado.
+        esté `activo` (`409 COURSE_ARCHIVED`) y contenga `session_id` (`404 SESSION_NOT_FOUND`).
+        Garantiza unicidad fuerte ante concurrencia mediante `TransactWriteItems` en `quickpass_tickets`: crea el pase
+        (copiando `course_name`) y un ítem candado `PK = "ENR#<sha256(org_id#course_id#session_id#attendee_id)>"`
+        con `attribute_not_exists(ticket_id)`.
       security:
         - CognitoJWT: []
       requestBody:
@@ -766,31 +1197,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Ticket'
         '400':
-          description: Payload inválido o campos obligatorios faltantes.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT ausente, inválido o expirado.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Rol `Operador` sin permisos para registrar asistentes.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ForbiddenErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: El `course_id` no existe dentro de la organización autenticada (`COURSE_NOT_FOUND`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: El asistente ya cuenta con un pase activo en esa misma sesión de esa organización (RN-06).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConflictErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /tickets/{ticket_id}:
     get:
@@ -799,8 +1218,10 @@ paths:
       summary: Consultar pase digital móvil (RF-02, RN-03)
       operationId: getTicket
       description: >
-        Único endpoint público (protegido con throttling en API Gateway y códigos aleatorios anti-enumeración).
-        Ejecuta GetItem directo en DynamoDB O(1) vía `qp-get-ticket` y proyecta únicamente `PublicTicket`.
+        Endpoint público (protegido con throttling en API Gateway y códigos de 40 bits anti-enumeración).
+        Rechaza inmediatamente cualquier código que no cumpla `^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`
+        para nunca exponer ítems candado `ENR#*`. Ejecuta un único `GetItem` O(1) vía `qp-get-ticket` (sin acceso
+        a `quickpass_courses`, usando `course_name` copiado en el pase) y proyecta únicamente `PublicTicket`.
       security: []
       parameters:
         - name: ticket_id
@@ -808,6 +1229,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
           example: QP-9F4A-8C12
       responses:
         '200':
@@ -816,25 +1238,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PublicTicket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Pase no encontrado.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '429':
-          description: Límite de tráfico (throttling) excedido en API Gateway.
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /tickets/{ticket_id}/validate:
     post:
       tags:
         - Tickets
-      summary: Validar ingreso atómico contextual y anti-IDOR en puerta (RF-03, RF-05, RN-02, RN-04, RN-09)
+      summary: Validar ingreso atómico idempotente y anti-IDOR en puerta (RF-03, RF-05, RN-02, RN-04, RN-09)
       operationId: validateTicket
       description: >
         Ejecuta `UpdateItem` condicional atómico en DynamoDB vía `qp-validate-ticket` verificando simultáneamente
         `org_id = :jwt_org_id AND #status = :registrado AND course_id = :cid AND session_id = :sid`
-        con `ReturnValuesOnConditionCheckFailure="ALL_OLD"`. Si el pase pertenece a otra organización, rechaza con `403 FORBIDDEN_ORG`.
+        con `ReturnValuesOnConditionCheckFailure="ALL_OLD"`.
+        Si falla la condición, evalúa en orden: sin ítem → `404`; otra organización → `403 FORBIDDEN_ORG`;
+        anulado → `409 TICKET_CANCELLED`; ingresado → `200 OK` si coincide `scan_id`, si no `409 ALREADY_USED`;
+        resto → `409 WRONG_SESSION`. Si el curso está archivado responde `409 COURSE_ARCHIVED`.
       security:
         - CognitoJWT: []
       parameters:
@@ -852,37 +1277,25 @@ paths:
               $ref: '#/components/schemas/ValidateTicketRequest'
       responses:
         '200':
-          description: Acceso permitido. Estado actualizado atómicamente a ingresado.
+          description: Acceso permitido. Estado actualizado atómicamente a ingresado (o confirmación idempotente por `scan_id`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ticket'
         '400':
-          description: Faltan course_id o session_id activos en el cuerpo de la petición.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT inválido o expirado.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: El pase pertenece a otra organización distinta al `custom:org_id` del operador (`FORBIDDEN_ORG`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ForbiddenErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: El ticket_id no existe en el sistema (alerta amarilla en puerta).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Acceso denegado por duplicado, sesión incorrecta o pase anulado (alerta roja en puerta).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConflictErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /tickets/{ticket_id}/cancel:
     patch:
@@ -891,8 +1304,9 @@ paths:
       summary: Anular pase registrado de la organización (RF-04, RN-01, RN-09)
       operationId: cancelTicket
       description: >
-        Exclusivo para rol `Organizador`. Cambia atómicamente el estado de un pase de `registrado` a `anulado`
-        verificando `org_id = :jwt_org_id`. Rechaza con `403 FORBIDDEN_ORG` si pertenece a otra entidad o `409` si ya es terminal.
+        Exclusivo para rol `Organizador`. Ejecuta `TransactWriteItems` para cambiar atómicamente `registrado` -> `anulado`
+        (registrando `cancelled_at` y `cancelled_by` sin sobreescribir `operator_id`) y eliminar en la misma transacción
+        el ítem candado `ENR#<hash>` para permitir una re-inscripción posterior si corresponde.
       security:
         - CognitoJWT: []
       parameters:
@@ -909,26 +1323,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT inválido o expirado.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Rol insuficiente (`FORBIDDEN_ROLE`) o pase de otra organización (`FORBIDDEN_ORG`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ForbiddenErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Pase no encontrado.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: No se puede anular un pase que ya se encuentra en estado terminal (`ingresado` o `anulado`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConflictErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /courses/{course_id}/summary:
     get:
@@ -938,7 +1346,7 @@ paths:
       operationId: getCourseSummary
       description: >
         Consulta el GSI `org-course-session-index` usando `org_course_pk = "<jwt.org_id>#<course_id>"` mediante `qp-course-summary`.
-        Si el curso no existe en `jwt.org_id`, retorna `404 COURSE_NOT_FOUND` (aislamiento total anti-IDOR).
+        Si el curso no existe en `jwt.org_id`, retorna `404 COURSE_NOT_FOUND`.
         El rol `Operador` solo puede consultar `session_detail` (recibiendo métricas de aforo con `tickets: []` sin PII);
         el consolidado y listado de asistentes con PII requiere rol `Organizador`.
       security:
@@ -965,17 +1373,15 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/SessionSummaryResponse'
                   - $ref: '#/components/schemas/CourseConsolidatedSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token JWT inválido o expirado.
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: El rol `Operador` intentó acceder al consolidado con datos personales (`FORBIDDEN_ROLE`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ForbiddenErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: El curso no existe en la organización autenticada (`COURSE_NOT_FOUND`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
