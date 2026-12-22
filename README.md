@@ -12,15 +12,15 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 - **Auto-registro, perfil editable y gestión de operadores (`qp-orgs`):** Cualquier docente particular (clases de cocina, estética, idiomas), academia o gestor de reuniones puede registrar su organización en `staff.html` (`POST /orgs/register`), recuperar su contraseña, editar su perfil (`GET/PATCH /orgs/profile`), crear operadores en puerta (`GET/POST /orgs/operators`) y administrar eventos, sesiones y archivado (`GET/POST /courses`, `PATCH /courses/{id}`, `POST /courses/{id}/sessions`).
 - **Control de acceso por roles (RBAC / Habeas Data):**
   - **Asistente (Público):** Consulta su pase digital (`index.html?ticket=QP-XXXX-XXXX`, códigos de 40 bits anti-enumeración) sin instalar aplicaciones, con respaldo local sin conexión y sin exponer correos ni metadatos internos (`RN-03`).
-  - **Operador en puerta (`Operador`):** Interfaz dedicada exclusivamente al escáner QR en modo puerta (resultado a pantalla completa, sin relectura del mismo pase, idempotencia con `scan_id`) y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones.
-  - **Organizador (`Organizador`):** Gestión completa de eventos, sesiones, archivado, operadores, registro con aviso de privacidad Habeas Data, envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación con trazabilidad (`cancelled_at`, `cancelled_by`) y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
+  - **Operador en puerta (`Operador`, opcional):** Interfaz dedicada exclusivamente al escáner QR en modo puerta (resultado a pantalla completa, sin relectura del mismo pase, idempotencia con `scan_id`) y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones. Si el organizador trabaja solo, no necesita crear ningún operador.
+  - **Organizador (`Organizador`):** Gestión completa de eventos, sesiones, archivado, operadores opcionales, escáner QR en puerta, registro con aviso de privacidad Habeas Data, envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación con trazabilidad (`cancelled_at`, `cancelled_by`) y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
 - **Web App Móvil + PWA Instalable (Android / iOS):** Incluye manifiestos separados (`manifest.webmanifest` y `manifest-staff.webmanifest`) y Service Worker (`sw.js`) Network-First para instalar QuickPass en la pantalla de inicio del celular a pantalla completa (`standalone`).
 
 ## Estado del proyecto
 
 | Fase | Estado |
 | :--- | :--- |
-| 1. Interfaz gráfica v2.5 (auditoría + pantallas + responsive 320–1366 px) | Completa en modo maqueta |
+| 1. Interfaz gráfica v2.6/v2.7 (auditoría + pantallas + operadores opcionales + responsive 320–1366 px) | Completa en modo maqueta |
 | 2. Contrato API (`docs/openapi.yaml`) | v2.2.0 definida (14 operaciones, 7 Lambdas) |
 | 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Pendiente |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
