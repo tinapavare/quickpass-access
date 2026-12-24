@@ -1,12 +1,12 @@
 openapi: 3.0.3
 info:
   title: QuickPass Access API (Multi-Tenant SaaS)
-  version: 2.2.0
+  version: 2.3.0
   description: >
-    Contrato oficial REST de QuickPass Access v2.2 (Modelo SaaS Multi-Tenant Pool Model por Sesiones).
-    Diseñado para operar 100% Serverless en AWS (USD 0 en reposo y centavos por evento: CloudFront + OAC -> S3 privado y `/api/*` -> API Gateway REST + Cognito JWT + 7 Lambdas Python 3.12 + 2 tablas DynamoDB On-Demand + CloudWatch, sin WAF ni Route 53).
-    Aislamiento lógico estricto entre organizaciones mediante el claim inmutable `custom:org_id` firmado en el ID Token de Amazon Cognito (`write_attributes` bloqueado) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, complementado con control de acceso por roles (`Organizador` y `Operador`).
-    Unicidad de inscripción garantizada mediante `TransactWriteItems` con ítem candado `ENR#<hash(org_id, course_id, session_id, attendee_id)>` y códigos de pase `QP-XXXX-XXXX` de 40 bits de entropía (32 símbolos sin I, L, O, U).
+    Contrato oficial REST de QuickPass Access v2.3 (Modelo SaaS Multi-Tenant Pool Model por Sesiones).
+    Diseñado para operar 100% Serverless en AWS (USD 0 en reposo y centavos por evento: CloudFront + OAC -> S3 privado y `/api/*` -> API Gateway REST stage `api` + Cognito JWT + 7 Lambdas Python 3.12 + 2 tablas DynamoDB On-Demand con TTL de 12 meses + CloudWatch, sin WAF ni Route 53).
+    Aislamiento lógico estricto entre organizaciones mediante los claims inmutables `custom:org_id` y `custom:operator_id` firmados en el ID Token de Amazon Cognito (`write_attributes` bloqueado, `allow_admin_create_user_only = true`) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, complementado con control de acceso por roles (`Organizador` y `Operador` opcional) sin exposición de PII al Operador (`ValidatedTicket` y perfil reducido).
+    Unicidad de inscripción garantizada mediante `TransactWriteItems` con ítem candado `ENR#<hash(org_id, course_id, session_id, attendee_id)>` (Sparse GSI sin `org_course_pk`/`session_id`, con `ticket_id_ref` y `expires_at` a 12 meses), atributo puente `lock_pk` en el pase y códigos `QP-XXXX-XXXX` de 40 bits de entropía (32 símbolos sin I, L, O, U).
     Todas las marcas de tiempo se almacenan y transmiten en UTC ISO-8601 (RN-08); la conversión a zona horaria local, renderizado QR, envío directo ($0 vía WhatsApp/mailto), Informe PDF y Exportación CSV se ejecutan en el cliente.
   contact:
     name: Ziruma Cloud Consulting - Equipo de Ingeniería Cloud (Grupo 5)
@@ -25,7 +25,7 @@ servers:
       region:
         default: us-east-1
       stage:
-        default: prod
+        default: api
 
 tags:
   - name: Organizations
@@ -44,9 +44,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >
-        ID Token JWT emitido por Amazon Cognito User Pool. Contiene obligatoriamente los claims firmados
-        `custom:org_id` (inmutable, excluido de `write_attributes`) y `cognito:groups` (`Organizador` u `Operador`).
-        El backend ignora cualquier `org_id` enviado por el cliente y confía únicamente en este token verificado por API Gateway; cada Lambda valida el rol requerido.
+        ID Token JWT emitido por Amazon Cognito User Pool (cliente público sin secreto, `USER_PASSWORD_AUTH` sobre HTTPS,
+        `allow_admin_create_user_only = true`, ID Token 60 min, Refresh Token 12 h sin rotación para compatibilidad con
+        `REFRESH_TOKEN_AUTH`). Contiene obligatoriamente los claims firmados `custom:org_id` y `custom:operator_id`
+        (ambos inmutables, excluidos de `write_attributes`) y `cognito:groups` (`Organizador` u `Operador`).
+        El backend ignora cualquier `org_id` enviado por el cliente y confía únicamente en este token verificado por API Gateway;
+        cada Lambda valida el rol requerido.
 
   responses:
     BadRequest:
@@ -164,7 +167,8 @@ components:
           type: string
           minLength: 8
           maxLength: 128
-          description: Mínimo 8 caracteres (política de Amazon Cognito).
+          pattern: '^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$'
+          description: Mínimo 8 caracteres con al menos una mayúscula, una minúscula y un número (sin símbolo obligatorio; sincronizada con Amazon Cognito).
           example: Segura2026!
         privacy_accepted:
           type: boolean
@@ -242,6 +246,37 @@ components:
           nullable: true
           example: '2026-12-22T10:00:00Z'
 
+    OperatorProfileResponse:
+      type: object
+      description: Perfil reducido para el rol `Operador` (RN-03 — sin correo ni teléfono del organizador).
+      required:
+        - org_id
+        - org_name
+        - org_type
+        - role
+        - operator_id
+        - display_name
+      properties:
+        org_id:
+          type: string
+          example: ORG-NAILS-CO
+        org_name:
+          type: string
+          example: Academia Nails Studio
+        org_type:
+          $ref: '#/components/schemas/OrgType'
+        role:
+          type: string
+          enum:
+            - operador
+          example: operador
+        operator_id:
+          type: string
+          example: nails-puerta-01
+        display_name:
+          type: string
+          example: Portería Principal
+
     CreateOperatorRequest:
       type: object
       required:
@@ -263,7 +298,8 @@ components:
           type: string
           minLength: 8
           maxLength: 128
-          description: Contraseña inicial asignada al operador en Cognito (mínimo 8 caracteres).
+          pattern: '^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$'
+          description: Contraseña inicial asignada de forma permanente al operador en Cognito (mínimo 8 caracteres con mayúscula, minúscula y número).
           example: Puerta2026!
 
     OperatorAccount:
@@ -300,6 +336,7 @@ components:
           enum:
             - activo
             - inactivo
+          description: En el MVP se crean como `activo`; la desactivación desde la interfaz (`inactivo`) queda para Fase 2 (en Fase 1 se revoca con `aws cognito-idp admin-disable-user`).
           example: activo
         created_at:
           type: string
@@ -459,6 +496,7 @@ components:
         - session_id
         - attendee_id
         - attendee_name
+        - privacy_accepted
       properties:
         course_id:
           type: string
@@ -486,7 +524,9 @@ components:
           example: Laura Martínez
         privacy_accepted:
           type: boolean
-          description: Constancia de autorización de tratamiento de datos personales del asistente (Habeas Data).
+          enum:
+            - true
+          description: Confirmación expresa de autorización del asistente para tratamiento de datos personales (Habeas Data; retención TTL de 12 meses en DynamoDB).
           example: true
 
     ValidateTicketRequest:
@@ -577,8 +617,62 @@ components:
         cancelled_by:
           type: string
           nullable: true
-          description: Identificador del organizador que anuló el pase (solo cuando `status == anulado`).
+          description: Identificador del organizador (`custom:operator_id`) que anuló el pase (solo cuando `status == anulado`).
           example: null
+
+    ValidatedTicket:
+      type: object
+      description: >
+        Respuesta de `POST /tickets/{ticket_id}/validate` (RN-03 / Habeas Data). Omite deliberadamente `attendee_id`
+        para que el rol `Operador` nunca reciba correos electrónicos ni documentos de identidad.
+      required:
+        - ticket_id
+        - org_id
+        - course_id
+        - session_id
+        - attendee_name
+        - status
+        - created_at
+        - checked_in_at
+        - operator_id
+      properties:
+        ticket_id:
+          type: string
+          pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
+          example: QP-9F4A-8C12
+        org_id:
+          type: string
+          example: ORG-NAILS-CO
+        course_id:
+          type: string
+          example: CURSO-MANICURA-DIC
+        course_name:
+          type: string
+          nullable: true
+          example: Taller Intensivo de Manicura Rusa
+        session_id:
+          type: string
+          example: S01
+        attendee_name:
+          type: string
+          example: Laura Martínez
+        status:
+          type: string
+          enum:
+            - ingresado
+          example: ingresado
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-12-18T14:00:00Z'
+        checked_in_at:
+          type: string
+          format: date-time
+          example: '2026-12-19T14:04:12Z'
+        operator_id:
+          type: string
+          description: Identificador del operador/organizador que validó el ingreso (extraído de `custom:operator_id` del JWT).
+          example: nails-puerta-01
 
     PublicTicket:
       type: object
@@ -869,10 +963,13 @@ paths:
       summary: Registrar nueva organización o docente particular (RF-08, RN-09)
       operationId: registerOrganization
       description: >
-        Atendido por la Lambda dedicada `qp-orgs` (rol IAM separado del catálogo). Endpoint público con
-        throttling estricto en API Gateway. Genera en servidor un `org_id` único e inmutable (`ORG-XXXX-XXXX`),
-        crea el usuario en Amazon Cognito con `custom:org_id` en el grupo `Organizador` y guarda el perfil en
-        `quickpass_courses` con `PK = org_id, SK = "#PROFILE"`.
+        Atendido por la Lambda dedicada `qp-orgs` (única con rol IAM sobre Cognito). Endpoint público con
+        throttling estricto en API Gateway. Genera en servidor un `org_id` único (`ORG-XXXX-XXXX`) y `operator_id`
+        inmutables, crea el usuario en Amazon Cognito con `AdminCreateUser(MessageAction="SUPPRESS")`,
+        `email_verified="true"`, `custom:org_id` y `custom:operator_id`, fija la contraseña permanente con
+        `AdminSetUserPassword(Permanent=True)`, lo asigna al grupo `Organizador` y guarda el perfil en
+        `quickpass_courses` con `PK = org_id, SK = "#PROFILE"`. Si falla cualquier paso posterior a la creación,
+        ejecuta rollback (`AdminDeleteUser`).
       security: []
       requestBody:
         required: true
@@ -904,16 +1001,20 @@ paths:
       operationId: getOrganizationProfile
       description: >
         Lee el ítem `PK = jwt.custom:org_id, SK = "#PROFILE"` en `quickpass_courses` para que el frontend
-        recupere siempre el nombre actualizado, responsable, tipo y teléfono al recargar sesión.
+        recupere el nombre actualizado de la organización al recargar sesión.
+        Para rol `Organizador` retorna `OrganizationAccountResponse`; para rol `Operador` retorna una
+        proyección reducida (`OperatorProfileResponse`) sin correo ni teléfono del organizador (RN-03).
       security:
         - CognitoJWT: []
       responses:
         '200':
-          description: Perfil actual de la organización.
+          description: Perfil actual de la organización (completo para Organizador, reducido para Operador).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrganizationAccountResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/OrganizationAccountResponse'
+                  - $ref: '#/components/schemas/OperatorProfileResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -988,8 +1089,11 @@ paths:
       summary: Crear cuenta de Operador en puerta para la organización autenticada (solo Organizador, `qp-orgs`)
       operationId: createOperator
       description: >
-        Exclusivo para el grupo `Organizador`. Crea el usuario en Amazon Cognito con `custom:org_id = jwt.org_id`
-        y lo asigna únicamente al grupo `Operador` (acceso exclusivo al escáner de puerta sin PII).
+        Exclusivo para el grupo `Organizador`. Genera un `operator_id` inmutable, crea el usuario en Amazon Cognito con
+        `AdminCreateUser(MessageAction="SUPPRESS")`, `email_verified="true"`, `custom:org_id = jwt.org_id` y
+        `custom:operator_id`, fija la contraseña inicial con `AdminSetUserPassword(Permanent=True)`, lo asigna
+        únicamente al grupo `Operador` (acceso exclusivo al escáner de puerta sin PII) y guarda el registro
+        `SK = "#OPERATOR#<operator_id>"` en `quickpass_courses`. Si falla algún paso posterior, revierte con `AdminDeleteUser`.
       security:
         - CognitoJWT: []
       requestBody:
@@ -1176,11 +1280,13 @@ paths:
       summary: Registrar asistente en un curso y sesión (RF-01, RN-05, RN-06, RN-09)
       operationId: registerTicket
       description: >
-        Exclusivo para rol `Organizador`. Verifica que `(jwt.org_id, course_id)` exista en `quickpass_courses`,
-        esté `activo` (`409 COURSE_ARCHIVED`) y contenga `session_id` (`404 SESSION_NOT_FOUND`).
+        Exclusivo para rol `Organizador`. Requiere `privacy_accepted: true` (Habeas Data). Verifica que `(jwt.org_id, course_id)`
+        exista en `quickpass_courses`, esté `activo` (`409 COURSE_ARCHIVED`) y contenga `session_id` (`404 SESSION_NOT_FOUND`).
         Garantiza unicidad fuerte ante concurrencia mediante `TransactWriteItems` en `quickpass_tickets`: crea el pase
-        (copiando `course_name`) y un ítem candado `PK = "ENR#<sha256(org_id#course_id#session_id#attendee_id)>"`
-        con `attribute_not_exists(ticket_id)`.
+        (copiando `course_name`, guardando `lock_pk`, `privacy_accepted_at` y TTL `expires_at` a 12 meses) y un ítem candado
+        `PK = "ENR#<sha256(org_id#course_id#session_id#attendee_id)>"` con `attribute_not_exists(ticket_id)`, `ticket_id_ref`
+        y `expires_at` (Sparse GSI: el candado NO incluye `org_course_pk` ni `session_id`). Si el candado ya existe, consulta
+        `ticket_id_ref` y responde `409 DUPLICATE_ENROLLMENT` con `existing_ticket_id`, `ticket_status` y `checked_in_at`.
       security:
         - CognitoJWT: []
       requestBody:
@@ -1254,12 +1360,15 @@ paths:
       summary: Validar ingreso atómico idempotente y anti-IDOR en puerta (RF-03, RF-05, RN-02, RN-04, RN-09)
       operationId: validateTicket
       description: >
-        Ejecuta `UpdateItem` condicional atómico en DynamoDB vía `qp-validate-ticket` verificando simultáneamente
+        Evaluación en orden determinístico vía `qp-validate-ticket` (roles `Organizador` u `Operador`):
+        (1) Valida formato de `ticket_id` (`^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`, nunca acepta `ENR#*`) y payload (`400 INVALID_PAYLOAD`).
+        (2) Ejecuta `GetItem(jwt.org_id, course_id)` en `quickpass_courses`: si no existe → `404 COURSE_NOT_FOUND`; si `status == archivado` → `409 COURSE_ARCHIVED`.
+        (3) Ejecuta `UpdateItem` condicional atómico en `quickpass_tickets` verificando simultáneamente
         `org_id = :jwt_org_id AND #status = :registrado AND course_id = :cid AND session_id = :sid`
-        con `ReturnValuesOnConditionCheckFailure="ALL_OLD"`.
-        Si falla la condición, evalúa en orden: sin ítem → `404`; otra organización → `403 FORBIDDEN_ORG`;
+        (registrando `operator_id` desde `custom:operator_id` y `scan_id` interno) con `ReturnValuesOnConditionCheckFailure="ALL_OLD"`.
+        Si falla la condición, evalúa en orden: sin ítem → `404 TICKET_NOT_FOUND`; otra organización → `403 FORBIDDEN_ORG`;
         anulado → `409 TICKET_CANCELLED`; ingresado → `200 OK` si coincide `scan_id`, si no `409 ALREADY_USED`;
-        resto → `409 WRONG_SESSION`. Si el curso está archivado responde `409 COURSE_ARCHIVED`.
+        resto → `409 WRONG_SESSION`. Retorna `ValidatedTicket` sin `attendee_id` (RN-03).
       security:
         - CognitoJWT: []
       parameters:
@@ -1268,6 +1377,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
           example: QP-9F4A-8C12
       requestBody:
         required: true
@@ -1277,11 +1387,11 @@ paths:
               $ref: '#/components/schemas/ValidateTicketRequest'
       responses:
         '200':
-          description: Acceso permitido. Estado actualizado atómicamente a ingresado (o confirmación idempotente por `scan_id`).
+          description: Acceso permitido. Estado actualizado atómicamente a ingresado (o confirmación idempotente por `scan_id`), sin exponer `attendee_id`.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ticket'
+                $ref: '#/components/schemas/ValidatedTicket'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1304,9 +1414,11 @@ paths:
       summary: Anular pase registrado de la organización (RF-04, RN-01, RN-09)
       operationId: cancelTicket
       description: >
-        Exclusivo para rol `Organizador`. Ejecuta `TransactWriteItems` para cambiar atómicamente `registrado` -> `anulado`
-        (registrando `cancelled_at` y `cancelled_by` sin sobreescribir `operator_id`) y eliminar en la misma transacción
-        el ítem candado `ENR#<hash>` para permitir una re-inscripción posterior si corresponde.
+        Exclusivo para rol `Organizador`. Valida el formato `^QP-...$` (`400 INVALID_PAYLOAD`), lee el pase con `GetItem(ticket_id)`
+        para verificar existencia (`404`), pertenencia (`403 FORBIDDEN_ORG`) y estado (`409 ALREADY_USED` / `ALREADY_CANCELLED`)
+        y obtener su atributo `lock_pk`, y luego ejecuta `TransactWriteItems` para cambiar atómicamente `registrado` -> `anulado`
+        (registrando `cancelled_at` y `cancelled_by` desde `custom:operator_id` sin sobreescribir `operator_id`) y eliminar en la
+        misma transacción el ítem candado `lock_pk` (`ENR#<hash>`) para permitir una re-inscripción posterior.
       security:
         - CognitoJWT: []
       parameters:
@@ -1315,6 +1427,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
           example: QP-9F4A-8C12
       responses:
         '200':
@@ -1345,8 +1458,9 @@ paths:
       summary: Consultar aforo por sesión o consolidado del curso en la organización (RF-06, RF-07, RF-10, RN-09)
       operationId: getCourseSummary
       description: >
-        Consulta el GSI `org-course-session-index` usando `org_course_pk = "<jwt.org_id>#<course_id>"` mediante `qp-course-summary`.
-        Si el curso no existe en `jwt.org_id`, retorna `404 COURSE_NOT_FOUND`.
+        Ejecuta `GetItem(jwt.org_id, course_id)` en `quickpass_courses` (permiso IAM requerido para nombre, sesiones declaradas
+        y `404 COURSE_NOT_FOUND`) y consulta el Sparse GSI `org-course-session-index` usando `org_course_pk = "<jwt.org_id>#<course_id>"`
+        paginando hasta agotar `LastEvaluatedKey` mediante `qp-course-summary`.
         El rol `Operador` solo puede consultar `session_detail` (recibiendo métricas de aforo con `tickets: []` sin PII);
         el consolidado y listado de asistentes con PII requiere rol `Organizador`.
       security:

@@ -1,4 +1,4 @@
-# QuickPass Access (v2.2 — Multi-Tenant SaaS)
+# QuickPass Access (v2.3 — Multi-Tenant SaaS)
 
 **Powered by Ziruma Cloud Consulting · Grupo 5**
 
@@ -8,20 +8,20 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 
 ## Características principales
 
-- **Arquitectura SaaS Multi-Tenant (Pool Model):** Aislamiento lógico estricto con token firmado mediante el claim inmutable `custom:org_id` en el ID Token de Amazon Cognito (`write_attributes` bloqueado) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB, con bloqueo anti-IDOR (`403 FORBIDDEN_ORG`).
-- **Auto-registro, perfil editable y gestión de operadores (`qp-orgs`):** Cualquier docente particular (clases de cocina, estética, idiomas), academia o gestor de reuniones puede registrar su organización en `staff.html` (`POST /orgs/register`), recuperar su contraseña, editar su perfil (`GET/PATCH /orgs/profile`), crear operadores en puerta (`GET/POST /orgs/operators`) y administrar eventos, sesiones y archivado (`GET/POST /courses`, `PATCH /courses/{id}`, `POST /courses/{id}/sessions`).
+- **Arquitectura SaaS Multi-Tenant (Pool Model):** Aislamiento lógico estricto con token firmado mediante los claims inmutables `custom:org_id` y `custom:operator_id` en el ID Token de Amazon Cognito (`write_attributes` bloqueado, `allow_admin_create_user_only = true`, ID Token 60 min + Refresh Token 12 h sin rotación) y clave compuesta `org_course_pk = "<org_id>#<course_id>"` en DynamoDB (Sparse GSI + TTL automático de 12 meses en `expires_at`), con bloqueo anti-IDOR (`403 FORBIDDEN_ORG`).
+- **Auto-registro, perfil editable y gestión de operadores (`qp-orgs`):** Cualquier docente particular (clases de cocina, estética, idiomas), academia o gestor de reuniones puede registrar su organización en `staff.html` (`POST /orgs/register`, confirmación doble de correo, política de contraseña de 8+ caracteres con mayúscula, minúscula y número), recuperar su contraseña, editar su perfil (`GET/PATCH /orgs/profile`, con respuesta reducida sin PII para `Operador`), crear operadores en puerta (`GET/POST /orgs/operators`) y administrar eventos, sesiones y archivado (`GET/POST /courses`, `PATCH /courses/{id}`, `POST /courses/{id}/sessions`).
 - **Control de acceso por roles (RBAC / Habeas Data):**
   - **Asistente (Público):** Consulta su pase digital (`index.html?ticket=QP-XXXX-XXXX`, códigos de 40 bits anti-enumeración) sin instalar aplicaciones, con respaldo local sin conexión y sin exponer correos ni metadatos internos (`RN-03`).
-  - **Operador en puerta (`Operador`, opcional):** Interfaz dedicada exclusivamente al escáner QR en modo puerta (resultado a pantalla completa, sin relectura del mismo pase, idempotencia con `scan_id`) y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones. Si el organizador trabaja solo, no necesita crear ningún operador.
-  - **Organizador (`Organizador`):** Gestión completa de eventos, sesiones, archivado, operadores opcionales, escáner QR en puerta, registro con aviso de privacidad Habeas Data, envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación con trazabilidad (`cancelled_at`, `cancelled_by`) y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
-- **Web App Móvil + PWA Instalable (Android / iOS):** Incluye manifiestos separados (`manifest.webmanifest` y `manifest-staff.webmanifest`) y Service Worker (`sw.js`) Network-First para instalar QuickPass en la pantalla de inicio del celular a pantalla completa (`standalone`).
+  - **Operador en puerta (`Operador`, opcional):** Interfaz dedicada exclusivamente al escáner QR en modo puerta (resultado a pantalla completa, sin relectura del mismo pase, validación previa de formato QR, idempotencia con `scan_id`, respuesta `ValidatedTicket` sin `attendee_id`) y métrica de aforo en vivo de su organización, sin permiso para exportar correos ni anular inscripciones. Si el organizador trabaja solo, no necesita crear ningún operador.
+  - **Organizador (`Organizador`):** Gestión completa de eventos, sesiones, archivado, operadores opcionales, escáner QR en puerta, registro con aviso de privacidad Habeas Data obligatorio (retención TTL de 12 meses), envío directo a costo `$0` (WhatsApp `wa.me` y `mailto:`), anulación con trazabilidad (`cancelled_at`, `cancelled_by`) y descarga de **Informe PDF** (con bloque de firma) y **Datos CSV** (UTF-8 BOM + protección contra *CSV Formula Injection*).
+- **Web App Móvil + PWA Instalable (Android / iOS):** Incluye manifiestos separados (`manifest.webmanifest` y `manifest-staff.webmanifest`) y Service Worker (`sw.js`) Network-First que excluye explícitamente `/api/*` para nunca cachear datos privados ni cruzar sesiones.
 
 ## Estado del proyecto
 
 | Fase | Estado |
 | :--- | :--- |
-| 1. Interfaz gráfica v2.6/v2.7 (auditoría + pantallas + operadores opcionales + responsive 320–1366 px) | Completa en modo maqueta |
-| 2. Contrato API (`docs/openapi.yaml`) | v2.2.0 definida (14 operaciones, 7 Lambdas) |
+| 1. Interfaz gráfica v2.8 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
+| 2. Contrato API (`docs/openapi.yaml`) | v2.3.0 definida (14 operaciones, 11 rutas, 7 Lambdas) |
 | 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Pendiente |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
 
@@ -34,7 +34,8 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 ```text
 quickpass-access/
 ├── docs/
-│   └── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.2.0)
+│   ├── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.3.0)
+│   └── arquitectura-quickpass-v2.2.jpeg # Diagrama de arquitectura AWS Serverless Multi-Tenant
 ├── frontend/
 │   ├── assets/                      # Íconos optimizados (icon-*.png), logo del informe y originales
 │   ├── css/tokens.css               # Sistema de diseño (--qp-*) WCAG 2.1 AA/AAA
@@ -87,3 +88,17 @@ Luego abre en el navegador:
 | **Ziruma Tech Events** | `eventos@ziruma.demo` | `ORG-ZIRUMA` | `Organizador` | Segunda empresa 100% aislada (`CHARLA-AWS-01`); jamás cruza eventos ni asistentes con `ORG-NAILS-CO`. |
 
 También puedes usar la pestaña **Registrarse** en `staff.html` para crear una organización nueva desde cero.
+
+---
+
+## Operación en Fase 1 / MVP: Revocar un operador en puerta
+
+La desactivación de operadores desde la interfaz gráfica está planificada para la **Fase 2**. Mientras tanto, si necesitas revocar el acceso de un operador en producción AWS, ejecuta:
+
+```bash
+aws cognito-idp admin-disable-user \
+  --user-pool-id <USER_POOL_ID> \
+  --username <correo_del_operador>
+```
+
+Esto impide nuevos inicios de sesión y revoca los access tokens inmediatamente; un ID Token ya emitido puede seguir vigente hasta su expiración natural (máximo 60 minutos).
