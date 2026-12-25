@@ -3,10 +3,10 @@
  * Consume únicamente GET /tickets/{ticket_id} (PublicTicket, RN-03).
  */
 
-import { getTicket } from './api.js?v=2.6';
-import { CONFIG } from './config.js?v=2.6';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.6';
-import { initPwaSupport } from './pwa.js?v=2.6';
+import { getTicket, TICKET_ID_REGEX } from './api.js?v=2.8';
+import { CONFIG } from './config.js?v=2.8';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.8';
+import { initPwaSupport } from './pwa.js?v=2.8';
 
 const lookupForm = document.getElementById('public-lookup-form');
 const ticketInput = document.getElementById('ticket-id-input');
@@ -16,7 +16,6 @@ const lookupAnotherBtn = document.getElementById('lookup-another-btn');
 
 const resultSection = document.getElementById('ticket-result-section');
 const errorCard = document.getElementById('ticket-error-card');
-const errorBar = document.getElementById('ticket-error-bar');
 const errorIcon = document.getElementById('ticket-error-icon');
 const errorTitle = document.getElementById('ticket-error-title');
 const errorMessage = document.getElementById('ticket-error-message');
@@ -171,10 +170,6 @@ function showErrorCard(title, message, variant = 'warning') {
     'border-qp-danger-border'
   );
 
-  if (errorBar) {
-    errorBar.className = 'h-1.5 w-full';
-  }
-
   if (errorIcon) {
     errorIcon.className =
       'w-12 h-12 rounded-xl border flex items-center justify-center shrink-0';
@@ -182,7 +177,6 @@ function showErrorCard(title, message, variant = 'warning') {
 
   if (variant === 'danger') {
     errorCard.classList.add('border-qp-danger-border');
-    errorBar?.classList.add('bg-qp-danger');
     if (errorIcon) {
       errorIcon.classList.add('bg-qp-danger-soft', 'border-qp-danger-border', 'text-qp-danger');
       errorIcon.innerHTML = `
@@ -194,7 +188,6 @@ function showErrorCard(title, message, variant = 'warning') {
     }
   } else {
     errorCard.classList.add('border-qp-warning-border');
-    errorBar?.classList.add('bg-qp-warning-accent');
     if (errorIcon) {
       errorIcon.classList.add('bg-qp-warning-soft', 'border-qp-warning-border');
       // Ícono personalizado: tiquete con lupa / signo de interrogación en ámbar vibrante (#f59e0b)
@@ -231,6 +224,15 @@ async function lookupTicket(rawTicketId, { syncUrl = true } = {}) {
     return;
   }
 
+  if (!TICKET_ID_REGEX.test(cleanId)) {
+    showErrorCard(
+      'Código no válido',
+      `El código "${cleanId}" no tiene el formato esperado (por ejemplo, QP-9F4A-8C12). Revisa que esté bien escrito.`,
+      'warning'
+    );
+    return;
+  }
+
   if (ticketInput) ticketInput.value = cleanId;
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -254,7 +256,13 @@ async function lookupTicket(rawTicketId, { syncUrl = true } = {}) {
         return;
       }
     }
-    if (err?.status === 404 || err?.error_code === 'TICKET_NOT_FOUND') {
+    if (err?.status === 400 || err?.error_code === 'INVALID_PAYLOAD') {
+      showErrorCard(
+        'Código no válido',
+        'El código ingresado no tiene el formato esperado (por ejemplo, QP-9F4A-8C12). Verifica que esté bien escrito.',
+        'warning'
+      );
+    } else if (err?.status === 404 || err?.error_code === 'TICKET_NOT_FOUND') {
       showErrorCard(
         'Pase no encontrado',
         `No encontramos ningún pase con el código ${cleanId}. Verifica que esté bien escrito o consulta con el organizador.`,

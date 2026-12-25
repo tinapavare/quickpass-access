@@ -7,7 +7,7 @@
  * Todas las marcas de tiempo se almacenan en UTC ISO-8601 (RN-08).
  */
 
-import { CONFIG, resetActiveContexts } from './config.js?v=2.6';
+import { CONFIG, resetActiveContexts } from './config.js?v=2.8';
 
 const INITIAL_COURSES_SEED = [
   // =========================================================================

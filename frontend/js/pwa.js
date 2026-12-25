@@ -4,7 +4,7 @@
  * sirva HTML/JS antiguo en caché durante desarrollo; en HTTPS (CloudFront) activa sw.js.
  */
 
-import { confirmDialog } from './ui.js?v=2.6';
+import { confirmDialog } from './ui.js?v=2.8';
 
 let deferredInstallPrompt = null;
 
@@ -32,16 +32,16 @@ export function initPwaSupport() {
       navigator.serviceWorker
         .getRegistrations()
         .then((regs) => Promise.all(regs.map((r) => r.unregister())))
-        .catch(() => {});
+        .catch(() => { });
       if ('caches' in window) {
         caches
           .keys()
           .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
-          .catch(() => {});
+          .catch(() => { });
       }
     } else if (window.location.protocol === 'https:') {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js').catch(() => { });
       });
     }
   }

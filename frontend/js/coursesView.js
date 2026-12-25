@@ -10,15 +10,15 @@ import {
   createCourse,
   updateCourse,
   addCourseSession,
-} from './api.js?v=2.6';
-import { getAuthSession } from './config.js?v=2.6';
-import { esc, confirmDialog } from './ui.js?v=2.6';
+} from './api.js?v=2.8';
+import { getAuthSession } from './config.js?v=2.8';
+import { esc, confirmDialog } from './ui.js?v=2.8';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
-let onCourseCreatedFn = () => {};
-let onSelectCourseFn = () => {};
-let onCourseUpdatedFn = () => {};
+let onCourseCreatedFn = () => { };
+let onSelectCourseFn = () => { };
+let onCourseUpdatedFn = () => { };
 let els = {};
 let orgCoursesCache = [];
 let showArchived = false;
@@ -255,16 +255,14 @@ function renderCoursesList(activeCourseId) {
   if (visibleCourses.length === 0) {
     els.coursesList.innerHTML = `
       <div class="bg-qp-surface border border-dashed border-qp-border-strong rounded-2xl p-6 sm:p-8 text-center space-y-2">
-        <p class="text-base font-bold text-qp-text-primary">${
-          archivedCourses.length > 0
-            ? 'Todos tus eventos están archivados'
-            : 'Aún no tienes eventos creados'
-        }</p>
-        <p class="text-sm text-qp-text-secondary">${
-          archivedCourses.length > 0
-            ? 'Pulsa "Ver archivados" para reactivar uno o crea un evento nuevo.'
-            : 'Usa el formulario para registrar el primer curso o evento de tu organización.'
-        }</p>
+        <p class="text-base font-bold text-qp-text-primary">${archivedCourses.length > 0
+        ? 'Todos tus eventos están archivados'
+        : 'Aún no tienes eventos creados'
+      }</p>
+        <p class="text-sm text-qp-text-secondary">${archivedCourses.length > 0
+        ? 'Pulsa "Ver archivados" para reactivar uno o crea un evento nuevo.'
+        : 'Usa el formulario para registrar el primer curso o evento de tu organización.'
+      }</p>
       </div>
     `;
     return;
@@ -329,13 +327,12 @@ function renderCoursesList(activeCourseId) {
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-base font-bold text-qp-text-primary break-words min-w-0">${esc(c.course_name)}</h3>
-                ${
-                  isArchived
-                    ? '<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-qp-warning-soft text-qp-warning-text border border-qp-warning-border">Archivado</span>'
-                    : isSelected
-                      ? '<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-qp-primary-soft text-qp-primary border border-qp-primary-border">Activo</span>'
-                      : ''
-                }
+                ${isArchived
+          ? '<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-qp-warning-soft text-qp-warning-text border border-qp-warning-border">Archivado</span>'
+          : isSelected
+            ? '<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-qp-primary-soft text-qp-primary border border-qp-primary-border">Activo</span>'
+            : ''
+        }
               </div>
               <p class="qp-ticket-code text-xs font-semibold text-qp-text-secondary break-all">${esc(c.course_id)}</p>
             </div>
@@ -353,17 +350,15 @@ function renderCoursesList(activeCourseId) {
               type="button"
               data-course-action="select"
               data-course-id="${esc(c.course_id)}"
-              class="col-span-2 min-h-[44px] px-3.5 py-2 text-sm font-semibold rounded-xl transition-colors ${
-                isSelected
-                  ? 'bg-qp-navy text-white'
-                  : 'bg-qp-primary text-white hover:bg-qp-primary-hover'
-              }"
+              class="col-span-2 min-h-[44px] px-3.5 py-2 text-sm font-semibold rounded-xl transition-colors ${isSelected
+          ? 'bg-qp-navy text-white'
+          : 'bg-qp-primary text-white hover:bg-qp-primary-hover'
+        }"
             >
               ${isSelected ? 'Evento seleccionado ✓' : 'Trabajar en este evento'}
             </button>
-            ${
-              !isArchived
-                ? `
+            ${!isArchived
+          ? `
                   <button
                     type="button"
                     data-course-action="go-register"
@@ -381,8 +376,8 @@ function renderCoursesList(activeCourseId) {
                     + Sesión
                   </button>
                 `
-                : ''
-            }
+          : ''
+        }
             <button
               type="button"
               data-course-action="go-reports"
@@ -396,11 +391,10 @@ function renderCoursesList(activeCourseId) {
               data-course-action="toggle-archive"
               data-course-id="${esc(c.course_id)}"
               data-next-status="${isArchived ? 'activo' : 'archivado'}"
-              class="min-h-[44px] px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold ${
-                isArchived
-                  ? 'text-qp-primary bg-qp-primary-soft border-qp-primary-border'
-                  : 'text-qp-text-secondary bg-qp-surface hover:bg-qp-subtle border-qp-border'
-              } border rounded-xl transition-colors whitespace-nowrap"
+              class="min-h-[44px] px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold ${isArchived
+          ? 'text-qp-primary bg-qp-primary-soft border-qp-primary-border'
+          : 'text-qp-text-secondary bg-qp-surface hover:bg-qp-subtle border-qp-border'
+        } border rounded-xl transition-colors whitespace-nowrap"
             >
               ${isArchived ? 'Reactivar' : 'Archivar'}
             </button>
@@ -445,9 +439,9 @@ async function loadAndRenderCourses() {
 export function initCoursesView({
   container,
   getContext,
-  onCourseCreated = () => {},
-  onSelectCourse = () => {},
-  onCourseUpdated = () => {},
+  onCourseCreated = () => { },
+  onSelectCourse = () => { },
+  onCourseUpdated = () => { },
 }) {
   if (!container) return;
   mountedContainer = container;

@@ -9,27 +9,27 @@
  * - Bloque inferior: Cursos recientes en este dispositivo (1 clic)
  */
 
-import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.6';
-import { getAuthSession } from './config.js?v=2.6';
-import { esc, openModal, closeModal } from './ui.js?v=2.6';
-import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.6';
+import { getCourseSummary, cancelTicket, listCourses } from './api.js?v=2.8';
+import { getAuthSession } from './config.js?v=2.8';
+import { esc, openModal, closeModal } from './ui.js?v=2.8';
+import { renderQr, downloadQrPng, formatLocalDateTime } from './qr.js?v=2.8';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.6';
+} from './share.js?v=2.8';
 import {
   exportSessionCsv,
   exportCourseCsv,
   downloadSessionPdf,
   downloadCoursePdf,
-} from './reportExporter.js?v=2.6';
+} from './reportExporter.js?v=2.8';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
-let onDataChangedFn = () => {};
-let onSelectCourseFn = () => {};
+let onDataChangedFn = () => { };
+let onSelectCourseFn = () => { };
 
 let viewMode = 'session'; // 'session' | 'consolidated'
 let searchTerm = '';
@@ -551,11 +551,11 @@ function renderSessionTickets() {
 
   const filtered = query
     ? allTickets.filter(
-        (t) =>
-          String(t.attendee_name).toLowerCase().includes(query) ||
-          String(t.attendee_id).toLowerCase().includes(query) ||
-          String(t.ticket_id).toLowerCase().includes(query)
-      )
+      (t) =>
+        String(t.attendee_name).toLowerCase().includes(query) ||
+        String(t.attendee_id).toLowerCase().includes(query) ||
+        String(t.ticket_id).toLowerCase().includes(query)
+    )
     : allTickets;
 
   els.sessionCountLabel.textContent =
@@ -701,14 +701,14 @@ function renderConsolidatedTables() {
               ${Number(a.attendance_rate_pct || 0).toFixed(1)}%
             </td>
             ${sessionIds
-              .map(
-                (sid) =>
-                  `<td class="py-2.5 px-3 text-center whitespace-nowrap">${renderStatusBadge(
-                    a.sessions_detail && a.sessions_detail[sid],
-                    true
-                  )}</td>`
-              )
-              .join('')}
+            .map(
+              (sid) =>
+                `<td class="py-2.5 px-3 text-center whitespace-nowrap">${renderStatusBadge(
+                  a.sessions_detail && a.sessions_detail[sid],
+                  true
+                )}</td>`
+            )
+            .join('')}
           </tr>
         `
       )
@@ -935,8 +935,8 @@ async function handleRowActionClick(event) {
 export function initReportsView({
   container,
   getContext,
-  onDataChanged = () => {},
-  onSelectCourse = () => {},
+  onDataChanged = () => { },
+  onSelectCourse = () => { },
 }) {
   if (!container) return;
   mountedContainer = container;

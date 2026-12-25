@@ -6,9 +6,14 @@
  * - Entrada manual de respaldo siempre visible (input 16px, controles >= 48px)
  */
 
-import { validateTicket, getCourseSummary, generateScanId } from './api.js?v=2.6';
-import { CONFIG, getAuthSession } from './config.js?v=2.6';
-import { esc } from './ui.js?v=2.6';
+import {
+  validateTicket,
+  getCourseSummary,
+  generateScanId,
+  TICKET_ID_REGEX,
+} from './api.js?v=2.8';
+import { CONFIG, getAuthSession } from './config.js?v=2.8';
+import { esc } from './ui.js?v=2.8';
 import {
   createQrScannerController,
   playSuccessTone,
@@ -17,7 +22,7 @@ import {
   vibrate,
   formatLocalDateTime,
   formatLocalTime,
-} from './qr.js?v=2.6';
+} from './qr.js?v=2.8';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
@@ -29,6 +34,7 @@ let resultTimer = null;
 let pendingTimer = null;
 let lastTicketId = '';
 let lastScanId = '';
+let unconfirmedAttempt = null; // { ticketId, contextKey, scanId } para re-escaneo idempotente tras fallo de red
 let lastContextKey = '';
 
 const SUCCESS_VISIBLE_MS = 2500;
@@ -413,6 +419,20 @@ async function handleValidateCode(rawCode, { scanId = '' } = {}) {
     return;
   }
 
+  if (!TICKET_ID_REGEX.test(ticketId)) {
+    playErrorTone();
+    vibrate([120, 80, 120]);
+    showResult({
+      variant: 'warning',
+      icon: '!',
+      title: 'Código no válido',
+      primary: 'Este código no corresponde a un pase de QuickPass.',
+      detail: 'Formato esperado: QP-XXXX-XXXX',
+      retry: false,
+    });
+    return;
+  }
+
   const context = getContextFn();
   if (!context.course_id) {
     showResult({
@@ -429,9 +449,18 @@ async function handleValidateCode(rawCode, { scanId = '' } = {}) {
     return;
   }
 
+  const contextKey = `${context.course_id}::${context.session_id}`;
+  const reusedScanId =
+    !scanId &&
+    unconfirmedAttempt &&
+    unconfirmedAttempt.ticketId === ticketId &&
+    unconfirmedAttempt.contextKey === contextKey
+      ? unconfirmedAttempt.scanId
+      : '';
+
   isValidating = true;
   lastTicketId = ticketId;
-  lastScanId = scanId || generateScanId();
+  lastScanId = scanId || reusedScanId || generateScanId();
   hideResult(); // El resultado del asistente anterior no debe quedar visible
   pendingTimer = setTimeout(() => {
     showResult({ variant: 'pending', icon: '…', title: 'Validando', primary: ticketId });
@@ -445,6 +474,7 @@ async function handleValidateCode(rawCode, { scanId = '' } = {}) {
       session_id: context.session_id,
       scan_id: lastScanId,
     });
+    unconfirmedAttempt = null;
     playSuccessTone();
     vibrate(80);
     showResult({
@@ -457,9 +487,15 @@ async function handleValidateCode(rawCode, { scanId = '' } = {}) {
     els.manualInput.value = '';
     updateLiveCapacity(context); // En paralelo: no bloquea al siguiente asistente
   } catch (err) {
+    const described = describeError(err, ticketId, context);
+    if (described.retry) {
+      unconfirmedAttempt = { ticketId, contextKey, scanId: lastScanId };
+    } else {
+      unconfirmedAttempt = null;
+    }
     playErrorTone();
     vibrate([120, 80, 120]);
-    showResult(describeError(err, ticketId, context));
+    showResult(described);
   } finally {
     // Si hay otro pase en espera, dejar ver este resultado antes de seguir
     if (queuedCode) await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -594,6 +630,7 @@ export function refreshScannerView(context) {
   const nextKey = `${context.course_id}::${context.session_id}`;
   if (lastContextKey && lastContextKey !== nextKey) {
     hideResult();
+    unconfirmedAttempt = null;
   }
   lastContextKey = nextKey;
   renderOrgDemoHints();

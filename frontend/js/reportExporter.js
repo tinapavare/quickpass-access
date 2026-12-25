@@ -5,8 +5,8 @@
  *   KPIs, tablas paginadas, numeración de páginas y bloque de firma.
  */
 
-import { getAuthSession } from './config.js?v=2.6';
-import { formatLocalDateTime } from './qr.js?v=2.6';
+import { getAuthSession } from './config.js?v=2.8';
+import { formatLocalDateTime } from './qr.js?v=2.8';
 
 const LOGO_URL = 'assets/logo-informe.jpg';
 const FORMULA_INJECTION_REGEX = /^[=+\-@\t\r\n]/;

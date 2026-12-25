@@ -4,7 +4,7 @@
  * caché estática de respaldo si no hay conexión, evitando código desactualizado.
  */
 
-const CACHE_NAME = 'quickpass-shell-v2.7';
+const CACHE_NAME = 'quickpass-shell-v2.8';
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL_ASSETS = [
   './index.html',
@@ -58,6 +58,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Nunca interceptar ni cachear llamadas a la API (/api/*): evita fuga de PII entre tenants y colisión de ?session_id=
+  if (url.pathname.startsWith('/api/')) return;
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
     event.respondWith(fetch(request, { cache: 'no-cache' }));
     return;

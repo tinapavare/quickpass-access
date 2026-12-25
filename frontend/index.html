@@ -21,7 +21,7 @@
 
   <!-- Tokens de identidad visual -->
   <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/app.css?v=2.6" />
+  <link rel="stylesheet" href="css/app.css?v=2.8" />
   <script>
     // Con ?ticket=… el pase se muestra primero, sin parpadeo de la portada
     if (new URLSearchParams(location.search).get('ticket')) {
@@ -317,12 +317,11 @@
       aria-live="polite"
       class="hidden"
     >
-      <!-- Estado de error (404 / red) -->
+      <!-- Estado de error (400 / 404 / red) -->
       <div
         id="ticket-error-card"
-        class="hidden max-w-xl mx-auto bg-qp-surface rounded-2xl border shadow-qp-sm overflow-hidden"
+        class="hidden max-w-xl mx-auto bg-qp-surface rounded-2xl border-2 shadow-qp-sm"
       >
-        <div id="ticket-error-bar" class="h-1.5 w-full"></div>
         <div class="p-5 flex items-start gap-4">
           <div
             id="ticket-error-icon"
@@ -503,6 +502,6 @@
     </div>
   </footer>
 
-  <script type="module" src="js/publicPass.js?v=2.6"></script>
+  <script type="module" src="js/publicPass.js?v=2.8"></script>
 </body>
 </html>

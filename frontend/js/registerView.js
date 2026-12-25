@@ -6,18 +6,18 @@
  *   botón "Copiar enlace del pase" ("¡Copiado!") y "Descargar QR (PNG)"
  */
 
-import { registerTicket } from './api.js?v=2.6';
-import { renderQr, downloadQrPng } from './qr.js?v=2.6';
+import { registerTicket } from './api.js?v=2.8';
+import { renderQr, downloadQrPng } from './qr.js?v=2.8';
 import {
   buildPublicPassUrl,
   buildWhatsAppShareUrl,
   buildEmailShareUrl,
   copyTextToClipboard,
-} from './share.js?v=2.6';
+} from './share.js?v=2.8';
 
 let mountedContainer = null;
 let getContextFn = () => ({ course_id: '', session_id: '' });
-let onDataChangedFn = () => {};
+let onDataChangedFn = () => { };
 let els = {};
 let lastCreatedTicket = null;
 let duplicateTicketId = null;
@@ -147,7 +147,7 @@ function buildRegisterMarkup(container) {
                 Ver aviso de privacidad y retención
               </summary>
               <p class="mt-1 leading-relaxed">
-                Los datos se almacenan aislados por organización en AWS DynamoDB. El pase público nunca muestra correos ni documentos; el operador en puerta solo ve el nombre al validar. Los registros se conservan mientras el evento esté activo o hasta su depuración programada (TTL).
+                Los datos se almacenan aislados por organización en AWS DynamoDB. El pase público nunca muestra correos ni documentos; el operador en puerta solo ve el nombre al validar. Los pases y sus candados de inscripción se eliminan automáticamente a los 12 meses de su creación (TTL); descarga tus informes PDF o CSV antes de ese plazo si requieres conservar histórico.
               </p>
             </details>
           </div>
@@ -481,6 +481,14 @@ async function handleSubmit(event) {
   clearError();
 
   const context = getContextFn();
+  if (!context.course_id) {
+    showError({
+      title: 'Sin evento activo',
+      message: 'Crea o selecciona un evento en "Mis eventos" antes de registrar asistentes.',
+      variant: 'warning',
+    });
+    return;
+  }
   const attendeeName = String(els.nameInput.value || '').trim();
   const attendeeId = String(els.idInput.value || '').trim();
 
@@ -572,7 +580,7 @@ async function handleSubmit(event) {
  *   onDataChanged?: () => void
  * }} options
  */
-export function initRegisterView({ container, getContext, onDataChanged = () => {} }) {
+export function initRegisterView({ container, getContext, onDataChanged = () => { } }) {
   if (!container) return;
   mountedContainer = container;
   getContextFn = getContext;

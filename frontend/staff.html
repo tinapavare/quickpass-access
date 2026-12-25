@@ -21,7 +21,7 @@
 
   <!-- Tokens de identidad visual -->
   <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/app.css?v=2.6" />
+  <link rel="stylesheet" href="css/app.css?v=2.8" />
 
   <!-- Tailwind CSS CDN mapeado a los tokens --qp-* -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -386,6 +386,26 @@
 
             <div>
               <label
+                for="signup-email-confirm"
+                class="block text-sm font-medium text-qp-text-primary mb-1.5"
+              >
+                Confirmar correo electrónico
+              </label>
+              <input
+                id="signup-email-confirm"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="Vuelve a escribir tu correo"
+                class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary placeholder:text-qp-text-muted focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
+              />
+              <p class="text-xs text-qp-text-muted mt-1">
+                Este correo se usará también para recuperar tu contraseña.
+              </p>
+            </div>
+
+            <div>
+              <label
                 for="signup-password"
                 class="block text-sm font-medium text-qp-text-primary mb-1.5"
               >
@@ -397,11 +417,11 @@
                 required
                 minlength="8"
                 autocomplete="new-password"
-                placeholder="Mínimo 8 caracteres"
+                placeholder="Mín. 8 caracteres (mayús., minús. y número)"
                 class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary placeholder:text-qp-text-muted focus:outline-none focus:ring-2 focus:ring-qp-primary focus:border-qp-primary"
               />
               <p class="text-xs text-qp-text-muted mt-1">
-                Usa al menos 8 caracteres (recomendado: letras y números).
+                Mínimo 8 caracteres, con al menos una mayúscula, una minúscula y un número.
               </p>
               <p data-demo-only class="text-xs font-medium text-qp-warning-text mt-1">
                 Entorno de demostración: no uses una contraseña real.
@@ -427,7 +447,7 @@
                 Ver alcance y retención de datos
               </summary>
               <p class="mt-1 leading-relaxed">
-                QuickPass Access aísla tus datos bajo tu código de organización en AWS DynamoDB y Cognito. No compartimos información con terceros y puedes solicitar la eliminación o depuración de registros al concluir tus eventos.
+                QuickPass Access aísla tus datos bajo tu código de organización en AWS DynamoDB y Cognito. No compartimos información con terceros; los pases de asistentes vencen automáticamente a los 12 meses (TTL), por lo que te recomendamos descargar tus informes PDF o CSV.
               </p>
             </details>
           </div>
@@ -514,7 +534,7 @@
               for="recovery-new-password"
               class="block text-sm font-medium text-qp-text-primary mb-1.5"
             >
-              Nueva contraseña (mínimo 8 caracteres)
+              Nueva contraseña (8+ caracteres: mayús., minús. y número)
             </label>
             <input
               id="recovery-new-password"
@@ -522,7 +542,7 @@
               required
               minlength="8"
               autocomplete="new-password"
-              placeholder="Mínimo 8 caracteres"
+              placeholder="Ej. Segura2026"
               class="w-full min-h-[44px] px-3.5 py-2.5 text-base bg-qp-surface border border-qp-border-strong rounded-lg text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
             />
           </div>
@@ -1219,14 +1239,14 @@
 
             <div>
               <label for="operator-password-input" class="block text-sm font-medium text-qp-text-primary mb-1">
-                Contraseña temporal
+                Contraseña inicial
               </label>
               <input
                 id="operator-password-input"
                 type="password"
                 required
                 minlength="8"
-                placeholder="Mínimo 8 caracteres"
+                placeholder="8+ car. (mayús., minús. y núm.)"
                 class="w-full min-h-[44px] px-3.5 py-2 text-base bg-qp-canvas focus:bg-qp-surface border border-qp-border-strong rounded-xl text-qp-text-primary focus:outline-none focus:ring-2 focus:ring-qp-primary"
               />
             </div>
@@ -1262,6 +1282,6 @@
     class="qp-toast hidden pointer-events-none fixed inset-x-4 mx-auto w-fit max-w-md z-50 bg-qp-navy text-white text-sm font-medium text-center px-4 py-3 rounded-xl shadow-qp-md border border-white/20"
   ></div>
 
-  <script type="module" src="js/staffApp.js?v=2.6"></script>
+  <script type="module" src="js/staffApp.js?v=2.8"></script>
 </body>
 </html>

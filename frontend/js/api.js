@@ -1,6 +1,6 @@
 /**
- * QuickPass Access — Cliente API REST Multi-Tenant (v2.2)
- * Implementa las 14 operaciones sobre 11 rutas de docs/openapi.yaml (v2.2.0):
+ * QuickPass Access — Cliente API REST Multi-Tenant (v2.3)
+ * Implementa las 14 operaciones sobre 11 rutas de docs/openapi.yaml (v2.3.0):
  *  - POST   /orgs/register
  *  - GET    /orgs/profile
  *  - PATCH  /orgs/profile
@@ -32,17 +32,22 @@ import {
   listOrgOperatorsFromStore,
   hashDemoPassword,
   updateDemoAccountPassword,
-} from './config.js?v=2.6';
+} from './config.js?v=2.8';
 import {
   loadMockCourses,
   saveMockCourses,
   loadMockTickets,
   saveMockTickets,
-} from './mockData.js?v=2.6';
+} from './mockData.js?v=2.8';
 
 const COURSE_ID_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
 const SESSION_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
+export const TICKET_ID_REGEX = /^QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+export const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/;
+const PASSWORD_POLICY_MSG =
+  'La contraseña debe tener al menos 8 caracteres, incluyendo mayúscula, minúscula y número.';
 const TICKET_ID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // 32 símbolos sin I, L, O, U (40 bits)
+const TTL_12_MONTHS_SEC = 365 * 24 * 60 * 60;
 const REQUEST_TIMEOUT_MS = 5000;
 
 // Códigos de recuperación temporales (solo para pruebas en la maqueta)
@@ -141,6 +146,26 @@ function toPublicTicket(ticket, courseName = null) {
 }
 
 /**
+ * Proyecta un Ticket al esquema ValidatedTicket (RN-03: sin attendee_id para no exponer PII al Operador).
+ * @param {Object} ticket
+ * @returns {Object}
+ */
+function toValidatedTicket(ticket) {
+  return {
+    ticket_id: ticket.ticket_id,
+    org_id: ticket.org_id,
+    course_id: ticket.course_id,
+    course_name: ticket.course_name ?? null,
+    session_id: ticket.session_id,
+    attendee_name: ticket.attendee_name,
+    status: ticket.status,
+    created_at: ticket.created_at,
+    checked_in_at: ticket.checked_in_at,
+    operator_id: ticket.operator_id,
+  };
+}
+
+/**
  * Exige un token JWT válido con claim org_id.
  */
 function requireAuthSession() {
@@ -216,12 +241,12 @@ function normalizeHttpError(status, data, requiresAuth) {
     hasStructuredCode
       ? data
       : {
-          error_code: status === 404 ? 'NOT_FOUND' : 'INVALID_PAYLOAD',
-          message:
-            (data && typeof data.message === 'string' && data.message !== 'Unauthorized'
-              ? data.message
-              : null) || `No se pudo completar la solicitud (código ${status}).`,
-        }
+        error_code: status === 404 ? 'NOT_FOUND' : 'INVALID_PAYLOAD',
+        message:
+          (data && typeof data.message === 'string' && data.message !== 'Unauthorized'
+            ? data.message
+            : null) || `No se pudo completar la solicitud (código ${status}).`,
+      }
   );
 }
 
@@ -377,10 +402,10 @@ export async function registerOrganization(payload) {
     });
   }
 
-  if (password.length < 8) {
+  if (!PASSWORD_POLICY_REGEX.test(password)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'La contraseña debe tener al menos 8 caracteres.',
+      message: PASSWORD_POLICY_MSG,
     });
   }
 
@@ -461,11 +486,26 @@ export async function getOrganizationProfile() {
 
   const session = requireAuthSession();
   const overrides = loadOrgProfileOverrides()[session.org_id] || {};
+  const orgName = overrides.org_name || session.org_name;
+  const orgType = overrides.org_type || session.org_type || 'clases';
+
+  // RN-03: Proyección reducida para Operador (sin correo ni teléfono del organizador)
+  if (session.role !== 'organizador') {
+    return {
+      org_id: session.org_id,
+      org_name: orgName,
+      org_type: orgType,
+      role: 'operador',
+      operator_id: session.operator_id,
+      display_name: session.display_name,
+    };
+  }
+
   return {
     org_id: session.org_id,
-    org_name: overrides.org_name || session.org_name,
+    org_name: orgName,
     organizer_name: overrides.organizer_name ?? session.organizer_name ?? '',
-    org_type: overrides.org_type || session.org_type || 'clases',
+    org_type: orgType,
     contact_phone: overrides.contact_phone ?? session.contact_phone ?? '',
     email: session.email,
     role: session.role,
@@ -582,10 +622,10 @@ export async function createOperator(payload) {
     });
   }
 
-  if (temporaryPassword.length < 8) {
+  if (!PASSWORD_POLICY_REGEX.test(temporaryPassword)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'La contraseña temporal del operador debe tener al menos 8 caracteres.',
+      message: PASSWORD_POLICY_MSG,
     });
   }
 
@@ -676,10 +716,10 @@ export async function confirmPasswordReset({ email, code, new_password }) {
     });
   }
 
-  if (password.length < 8) {
+  if (!PASSWORD_POLICY_REGEX.test(password)) {
     throw new ApiError(400, {
       error_code: 'INVALID_PAYLOAD',
-      message: 'La nueva contraseña debe tener al menos 8 caracteres.',
+      message: PASSWORD_POLICY_MSG,
     });
   }
 
@@ -1011,6 +1051,13 @@ export async function registerTicket(payload) {
     });
   }
 
+  if (payload?.privacy_accepted !== true) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'Debes confirmar la autorización de tratamiento de datos (Habeas Data).',
+    });
+  }
+
   // RN-09: Verificar que el curso pertenezca a la organización autenticada
   const courses = loadMockCourses();
   const course = courses.find(
@@ -1065,6 +1112,8 @@ export async function registerTicket(payload) {
   }
 
   const existingIds = new Set(tickets.map((t) => t.ticket_id));
+  const nowIso = new Date().toISOString();
+  const expiresAt = Math.floor(Date.now() / 1000) + TTL_12_MONTHS_SEC;
   const newTicket = {
     ticket_id: generateTicketId(existingIds),
     org_id: session.org_id,
@@ -1074,7 +1123,9 @@ export async function registerTicket(payload) {
     attendee_id: attendeeId,
     attendee_name: attendeeName,
     status: 'registrado',
-    created_at: new Date().toISOString(),
+    created_at: nowIso,
+    privacy_accepted_at: nowIso,
+    expires_at: expiresAt,
     checked_in_at: null,
     operator_id: null,
     cancelled_at: null,
@@ -1108,6 +1159,12 @@ export async function getTicket(ticketId) {
 
   const tickets = loadMockTickets();
   const normalizedId = cleanId.toUpperCase();
+  if (!TICKET_ID_REGEX.test(normalizedId)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El código de pase no tiene un formato válido (ej. QP-9F4A-8C12).',
+    });
+  }
   const found = tickets.find((t) => String(t.ticket_id).toUpperCase() === normalizedId);
 
   if (!found) {
@@ -1153,12 +1210,26 @@ export async function validateTicket(ticketId, context) {
     });
   }
 
-  // M14: No permitir validación si el evento está archivado
+  const normalizedId = cleanId.toUpperCase();
+  if (!TICKET_ID_REGEX.test(normalizedId)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El código de pase no tiene un formato válido (ej. QP-9F4A-8C12).',
+    });
+  }
+
+  // Orden determinístico v2.3: verificar existencia y estado del curso antes del UpdateItem
   const courses = loadMockCourses();
   const activeCourse = courses.find(
     (c) => c.org_id === session.org_id && c.course_id === courseId
   );
-  if (activeCourse && activeCourse.status === 'archivado') {
+  if (!activeCourse) {
+    throw new ApiError(404, {
+      error_code: 'COURSE_NOT_FOUND',
+      message: `El evento ${courseId} no existe en tu organización.`,
+    });
+  }
+  if (activeCourse.status === 'archivado') {
     throw new ApiError(409, {
       error_code: 'COURSE_ARCHIVED',
       message: `El evento ${courseId} está archivado y no admite nuevos ingresos.`,
@@ -1166,7 +1237,6 @@ export async function validateTicket(ticketId, context) {
   }
 
   const tickets = loadMockTickets();
-  const normalizedId = cleanId.toUpperCase();
   const index = tickets.findIndex((t) => String(t.ticket_id).toUpperCase() === normalizedId);
 
   if (index === -1) {
@@ -1199,8 +1269,9 @@ export async function validateTicket(ticketId, context) {
 
   if (ticket.status === 'ingresado') {
     // A1: Idempotencia ante reintento de red con el mismo scan_id
-    if (scanId && ticket.last_scan_id && ticket.last_scan_id === scanId) {
-      return { ...ticket };
+    const storedScanId = ticket.scan_id || ticket.last_scan_id;
+    if (scanId && storedScanId && storedScanId === scanId) {
+      return toValidatedTicket(ticket);
     }
     throw new ApiError(409, {
       error_code: 'ALREADY_USED',
@@ -1225,16 +1296,17 @@ export async function validateTicket(ticketId, context) {
 
   const updated = {
     ...ticket,
+    course_name: ticket.course_name || activeCourse.course_name || null,
     status: 'ingresado',
     checked_in_at: new Date().toISOString(),
     operator_id: session.operator_id || 'staff-operador',
-    ...(scanId ? { last_scan_id: scanId } : {}),
+    ...(scanId ? { scan_id: scanId } : {}),
   };
 
   tickets[index] = updated;
   saveMockTickets(tickets);
 
-  return { ...updated };
+  return toValidatedTicket(updated);
 }
 
 /**
@@ -1252,8 +1324,14 @@ export async function cancelTicket(ticketId) {
   }
 
   const session = requireOrganizerRole();
-  const tickets = loadMockTickets();
   const normalizedId = cleanId.toUpperCase();
+  if (!TICKET_ID_REGEX.test(normalizedId)) {
+    throw new ApiError(400, {
+      error_code: 'INVALID_PAYLOAD',
+      message: 'El código de pase no tiene un formato válido (ej. QP-9F4A-8C12).',
+    });
+  }
+  const tickets = loadMockTickets();
   const index = tickets.findIndex((t) => String(t.ticket_id).toUpperCase() === normalizedId);
 
   if (index === -1) {

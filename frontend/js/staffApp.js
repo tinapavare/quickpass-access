@@ -13,8 +13,8 @@ import {
   clearAuthSession,
   getActiveContextForOrg,
   saveActiveContextForOrg,
-} from './config.js?v=2.6';
-import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.6';
+} from './config.js?v=2.8';
+import { loadMockCourses, loadMockTickets, resetDemoData } from './mockData.js?v=2.8';
 import {
   listCourses,
   addCourseSession,
@@ -25,17 +25,17 @@ import {
   createOperator,
   requestPasswordReset,
   confirmPasswordReset,
-} from './api.js?v=2.6';
-import { initPwaSupport } from './pwa.js?v=2.6';
-import { esc, openModal, closeModal, confirmDialog } from './ui.js?v=2.6';
-import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.6';
+} from './api.js?v=2.8';
+import { initPwaSupport } from './pwa.js?v=2.8';
+import { esc, openModal, closeModal, confirmDialog } from './ui.js?v=2.8';
+import { initCoursesView, refreshCoursesView, focusNewCourseForm } from './coursesView.js?v=2.8';
 import {
   initScannerView,
   refreshScannerView,
   stopScannerCamera,
-} from './scannerView.js?v=2.6';
-import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.6';
-import { initReportsView, refreshReportsView } from './reportsView.js?v=2.6';
+} from './scannerView.js?v=2.8';
+import { initRegisterView, refreshRegisterView } from './registerView.js?v=2.8';
+import { initReportsView, refreshReportsView } from './reportsView.js?v=2.8';
 
 const TAB_KEYS = ['courses', 'scanner', 'register', 'reports'];
 const ORGANIZER_ONLY_TABS = new Set(['courses', 'register', 'reports']);
@@ -76,6 +76,7 @@ const signupOrgNameInput = document.getElementById('signup-org-name');
 const signupOrganizerNameInput = document.getElementById('signup-organizer-name');
 const signupOrgTypeSelect = document.getElementById('signup-org-type');
 const signupEmailInput = document.getElementById('signup-email');
+const signupEmailConfirmInput = document.getElementById('signup-email-confirm');
 const signupPasswordInput = document.getElementById('signup-password');
 const signupPrivacyCheckbox = document.getElementById('signup-privacy-accepted');
 const signupErrorBox = document.getElementById('signup-error');
@@ -676,8 +677,17 @@ if (signupForm) {
     const organizerName = String(signupOrganizerNameInput?.value || '').trim();
     const orgType = String(signupOrgTypeSelect?.value || 'clases').trim();
     const email = String(signupEmailInput?.value || '').trim().toLowerCase();
+    const emailConfirm = String(signupEmailConfirmInput?.value || '').trim().toLowerCase();
     const password = String(signupPasswordInput?.value || '');
     const privacyAccepted = Boolean(signupPrivacyCheckbox?.checked);
+
+    if (email !== emailConfirm) {
+      setSignupError(
+        'Los correos electrónicos no coinciden. Verifica que ambos estén escritos exactamente igual.'
+      );
+      signupEmailConfirmInput?.focus();
+      return;
+    }
 
     if (!privacyAccepted) {
       setSignupError('Debes aceptar el aviso de privacidad (Habeas Data) para crear tu cuenta.');
