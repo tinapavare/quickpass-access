@@ -553,18 +553,20 @@ function setAuthMode(mode) {
 
   if (authTabLoginBtn && authTabSignupBtn) {
     const loginSelected = !isSignup;
-    authTabLoginBtn.setAttribute('aria-selected', String(loginSelected));
-    authTabSignupBtn.setAttribute('aria-selected', String(isSignup));
+    const applyAuthTabStyle = (btn, active) => {
+      btn.setAttribute('aria-selected', String(active));
+      btn.classList.toggle('bg-qp-navy', active);
+      btn.classList.toggle('hover:bg-qp-navy-hover', active);
+      btn.classList.toggle('text-white', active);
+      btn.classList.toggle('hover:text-white', active);
+      btn.classList.toggle('shadow-qp-sm', active);
+      btn.classList.toggle('text-qp-text-secondary', !active);
+      btn.classList.toggle('hover:text-qp-navy', !active);
+      btn.classList.toggle('hover:bg-qp-surface', !active);
+    };
 
-    authTabLoginBtn.classList.toggle('bg-qp-navy', loginSelected);
-    authTabLoginBtn.classList.toggle('text-white', loginSelected);
-    authTabLoginBtn.classList.toggle('shadow-qp-sm', loginSelected);
-    authTabLoginBtn.classList.toggle('text-qp-text-secondary', !loginSelected);
-
-    authTabSignupBtn.classList.toggle('bg-qp-navy', isSignup);
-    authTabSignupBtn.classList.toggle('text-white', isSignup);
-    authTabSignupBtn.classList.toggle('shadow-qp-sm', isSignup);
-    authTabSignupBtn.classList.toggle('text-qp-text-secondary', !isSignup);
+    applyAuthTabStyle(authTabLoginBtn, loginSelected);
+    applyAuthTabStyle(authTabSignupBtn, isSignup);
   }
 }
 
