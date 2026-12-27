@@ -1,0 +1,81 @@
+"""Cliente DynamoDB de bajo nivel, conversión de ítems y manejo de conflictos."""
+
+import random
+import time
+from collections.abc import Callable
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+# Se crea una sola vez por contenedor y se reutiliza entre invocaciones calientes.
+client = boto3.client(
+    "dynamodb",
+    config=Config(
+        connect_timeout=1,
+        read_timeout=1.5,
+        retries={"mode": "standard", "total_max_attempts": 2},
+        tcp_keepalive=True,
+    ),
+)
+
+CONFLICT_ATTEMPTS = 3
+
+_serializer = TypeSerializer()
+_deserializer = TypeDeserializer()
+
+
+def to_item(values: dict) -> dict:
+    """Convierte a atributos DynamoDB y omite los valores ausentes."""
+    return {k: _serializer.serialize(v) for k, v in values.items() if v is not None}
+
+
+def _plain(value):
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    return value
+
+
+def from_item(attributes: dict | None) -> dict | None:
+    """Convierte atributos DynamoDB a tipos que `json` puede serializar."""
+    if not attributes:
+        return None
+    return {k: _plain(_deserializer.deserialize(v)) for k, v in attributes.items()}
+
+
+def error_code(error: ClientError) -> str:
+    return error.response.get("Error", {}).get("Code", "")
+
+
+def cancellation_codes(error: ClientError) -> list[str]:
+    """Motivo de cada operación de una transacción cancelada, en el orden enviado."""
+    return [r.get("Code", "None") for r in error.response.get("CancellationReasons", [])]
+
+
+def is_conflict(error: ClientError) -> bool:
+    """Reconoce las dos formas en que DynamoDB informa un choque entre transacciones."""
+    code = error_code(error)
+    if code == "TransactionConflictException":
+        return True
+    if code != "TransactionCanceledException":
+        return False
+    reasons = cancellation_codes(error)
+    return "TransactionConflict" in reasons and "ConditionalCheckFailed" not in reasons
+
+
+def with_conflict_retry(operation: Callable[[], dict]) -> dict:
+    """Reintenta solo los conflictos de transacción, que botocore no reintenta."""
+    for attempt in range(1, CONFLICT_ATTEMPTS + 1):
+        try:
+            return operation()
+        except ClientError as error:
+            if attempt == CONFLICT_ATTEMPTS or not is_conflict(error):
+                raise
+            time.sleep(random.uniform(0.01, 0.04) * attempt)
+    raise AssertionError("inalcanzable")  # pragma: no cover

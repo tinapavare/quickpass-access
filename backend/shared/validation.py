@@ -1,0 +1,57 @@
+"""Validación de entradas. Todo identificador se valida antes de tocar DynamoDB."""
+
+import re
+
+from shared.errors import ApiError
+
+TICKET_ID = re.compile(r"QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", re.ASCII)
+COURSE_ID = re.compile(r"[A-Za-z0-9_-]{2,64}", re.ASCII)
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,32}", re.ASCII)
+SCAN_ID_MAX = 64
+
+
+def _code(value, pattern: re.Pattern, message: str) -> str:
+    """Quita espacios, exige ASCII, pasa a mayúsculas y aplica el patrón completo.
+
+    El control ASCII va antes de `upper()`: sin él, "ſ01" se convertiría en "S01".
+    `fullmatch` evita que `$` acepte un salto de línea final.
+    """
+    if isinstance(value, str):
+        clean = value.strip(" ")
+        if clean.isascii():
+            clean = clean.upper()
+            if pattern.fullmatch(clean):
+                return clean
+    raise ApiError("INVALID_PAYLOAD", message)
+
+
+def ticket_id(value) -> str:
+    """Rechaza cualquier clave que no sea un pase, en especial los candados ENR#<hash>."""
+    return _code(
+        value, TICKET_ID, "El código de pase no tiene un formato válido (ej. QP-9F4A-8C12)."
+    )
+
+
+def course_id(value) -> str:
+    """Rechaza las claves reservadas #PROFILE y #OPERATOR#* de quickpass_courses."""
+    return _code(
+        value,
+        COURSE_ID,
+        "course_id debe tener entre 2 y 64 caracteres alfanuméricos, guiones o guiones bajos.",
+    )
+
+
+def session_id(value) -> str:
+    return _code(
+        value,
+        SESSION_ID,
+        "session_id debe tener entre 1 y 32 caracteres alfanuméricos, guiones o guiones bajos.",
+    )
+
+
+def scan_id(body: dict) -> str:
+    """Identificador idempotente opcional. Devuelve "" si no se envió."""
+    value = body.get("scan_id", "")
+    if not isinstance(value, str) or len(value) > SCAN_ID_MAX or not value.isprintable():
+        raise ApiError("INVALID_PAYLOAD", "scan_id debe ser un texto de máximo 64 caracteres.")
+    return value.strip()

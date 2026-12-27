@@ -1,0 +1,24 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests", "tests/contract"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["shared", "lambdas"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 90
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "BLE", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"shared/dynamo.py" = ["S311"] # La espera aleatoria entre reintentos no es criptográfica.

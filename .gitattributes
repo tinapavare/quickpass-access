@@ -1,0 +1,2 @@
+# Fin de línea LF para que el hash de cada zip sea igual en Windows y en GitHub Actions.
+*.py text eol=lf

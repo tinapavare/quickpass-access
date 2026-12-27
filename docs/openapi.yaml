@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: QuickPass Access API (Multi-Tenant SaaS)
-  version: 2.3.0
+  version: 2.3.1
   description: >
     Contrato oficial REST de QuickPass Access v2.3 (Modelo SaaS Multi-Tenant Pool Model por Sesiones).
     Diseñado para operar 100% Serverless en AWS (USD 0 en reposo y centavos por evento: CloudFront + OAC -> S3 privado y `/api/*` -> API Gateway REST stage `api` + Cognito JWT + 7 Lambdas Python 3.12 + 2 tablas DynamoDB On-Demand con TTL de 12 meses + CloudWatch, sin WAF ni Route 53).
@@ -119,6 +119,7 @@ components:
         - UNAUTHORIZED
         - FORBIDDEN_ORG
         - FORBIDDEN_ROLE
+        - ORG_NOT_FOUND
         - TICKET_NOT_FOUND
         - COURSE_NOT_FOUND
         - SESSION_NOT_FOUND
@@ -211,8 +212,8 @@ components:
         org_id:
           type: string
           pattern: '^ORG-[A-Z0-9-]{4,32}$'
-          description: Identificador único de organización generado en servidor (`ORG-XXXX-XXXX`) y estampado como `custom:org_id` inmutable en Cognito.
-          example: ORG-CLASES-4F92
+          description: Identificador único de organización generado en servidor (`ORG-<PREFIJO>-XXXXXXXX`, 40 bits aleatorios) y estampado como `custom:org_id` inmutable en Cognito.
+          example: ORG-CLASES-4F92A1B2
         org_name:
           type: string
           example: Clases de Cocina Doña Marta
@@ -444,7 +445,8 @@ components:
 
     UpdateCourseRequest:
       type: object
-      description: Actualiza el nombre legible o el estado operativo (`activo`/`archivado`) de un curso.
+      description: Actualiza el nombre legible o el estado operativo (`activo`/`archivado`) de un curso. Un objeto vacío responde `400 INVALID_PAYLOAD`.
+      minProperties: 1
       properties:
         course_name:
           type: string
@@ -934,6 +936,7 @@ components:
             - EMAIL_ALREADY_REGISTERED
         message:
           type: string
+        # Los campos siguientes se incluyen siempre en los 409 sobre un pase de la propia organización.
         ticket_status:
           type: string
           enum:
@@ -964,7 +967,7 @@ paths:
       operationId: registerOrganization
       description: >
         Atendido por la Lambda dedicada `qp-orgs` (única con rol IAM sobre Cognito). Endpoint público con
-        throttling estricto en API Gateway. Genera en servidor un `org_id` único (`ORG-XXXX-XXXX`) y `operator_id`
+        throttling estricto en API Gateway. Genera en servidor un `org_id` único (`ORG-<PREFIJO>-XXXXXXXX`) y `operator_id`
         inmutables, crea el usuario en Amazon Cognito con `AdminCreateUser(MessageAction="SUPPRESS")`,
         `email_verified="true"`, `custom:org_id` y `custom:operator_id`, fija la contraseña permanente con
         `AdminSetUserPassword(Permanent=True)`, lo asigna al grupo `Organizador` y guarda el perfil en
@@ -1030,7 +1033,8 @@ paths:
       summary: Actualizar perfil descriptivo de la organización (solo Organizador, `qp-orgs`)
       operationId: updateOrganizationProfile
       description: >
-        Actualiza el ítem `PK = jwt.custom:org_id, SK = "#PROFILE"`. El identificador `org_id` es inmutable.
+        Actualiza el ítem `PK = jwt.custom:org_id, SK = "#PROFILE"` si existe (`404 ORG_NOT_FOUND` en caso contrario). El identificador `org_id` es inmutable.
+        Un campo omitido conserva su valor; `organizer_name` y `contact_phone` vacíos se guardan y devuelven como `""`, nunca `null`.
       security:
         - CognitoJWT: []
       requestBody:
@@ -1052,6 +1056,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1284,7 +1290,7 @@ paths:
         exista en `quickpass_courses`, esté `activo` (`409 COURSE_ARCHIVED`) y contenga `session_id` (`404 SESSION_NOT_FOUND`).
         Garantiza unicidad fuerte ante concurrencia mediante `TransactWriteItems` en `quickpass_tickets`: crea el pase
         (copiando `course_name`, guardando `lock_pk`, `privacy_accepted_at` y TTL `expires_at` a 12 meses) y un ítem candado
-        `PK = "ENR#<sha256(org_id#course_id#session_id#attendee_id)>"` con `attribute_not_exists(ticket_id)`, `ticket_id_ref`
+        `PK = "ENR#<sha256(org_id#course_id#session_id#attendee_id)>"` con `attribute_not_exists(ticket_id) OR expires_at <= :now` (un candado vencido no bloquea), `ticket_id_ref`
         y `expires_at` (Sparse GSI: el candado NO incluye `org_course_pk` ni `session_id`). Si el candado ya existe, consulta
         `ticket_id_ref` y responde `409 DUPLICATE_ENROLLMENT` con `existing_ticket_id`, `ticket_status` y `checked_in_at`.
       security:
@@ -1367,7 +1373,7 @@ paths:
         `org_id = :jwt_org_id AND #status = :registrado AND course_id = :cid AND session_id = :sid`
         (registrando `operator_id` desde `custom:operator_id` y `scan_id` interno) con `ReturnValuesOnConditionCheckFailure="ALL_OLD"`.
         Si falla la condición, evalúa en orden: sin ítem → `404 TICKET_NOT_FOUND`; otra organización → `403 FORBIDDEN_ORG`;
-        anulado → `409 TICKET_CANCELLED`; ingresado → `200 OK` si coincide `scan_id`, si no `409 ALREADY_USED`;
+        anulado → `409 TICKET_CANCELLED`; ingresado → `200 OK` si coinciden `scan_id`, curso y sesión, si no `409 ALREADY_USED`;
         resto → `409 WRONG_SESSION`. Retorna `ValidatedTicket` sin `attendee_id` (RN-03).
       security:
         - CognitoJWT: []

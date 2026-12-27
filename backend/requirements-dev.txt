@@ -1,0 +1,8 @@
+# Solo para desarrollo y CI. En Lambda no se instala nada: boto3 ya viene en el runtime.
+boto3==1.45.8
+jsonschema==4.26.0
+moto[cognitoidp,dynamodb]==5.2.7
+pytest==9.2.0
+pytest-cov==7.1.0
+PyYAML==6.0.5
+ruff==0.17.8
