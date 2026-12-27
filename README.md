@@ -21,8 +21,8 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 | Fase | Estado |
 | :--- | :--- |
 | 1. Interfaz gráfica v2.8 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
-| 2. Contrato API (`docs/openapi.yaml`) | v2.3.0 definida (14 operaciones, 11 rutas, 7 Lambdas) |
-| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Pendiente |
+| 2. Contrato API (`docs/openapi.yaml`) | v2.3.1 definida (14 operaciones, 11 rutas, 7 Lambdas) |
+| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | En curso: Hito 1 de 5 (`backend/shared/` + `qp-validate-ticket`) |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
 
 > **Límite de la maqueta:** los datos viven en el navegador donde se crean. Un pase enviado por WhatsApp no abre en otro teléfono hasta conectar el backend.
@@ -34,7 +34,7 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 ```text
 quickpass-access/
 ├── docs/
-│   ├── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.3.0)
+│   ├── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.3.1)
 │   └── arquitectura-quickpass-v2.2.jpeg # Diagrama de arquitectura AWS Serverless Multi-Tenant
 ├── frontend/
 │   ├── assets/                      # Íconos optimizados (icon-*.png), logo del informe y originales
@@ -60,7 +60,12 @@ quickpass-access/
 │   ├── manifest.webmanifest         # PWA del portal del asistente
 │   ├── manifest-staff.webmanifest   # PWA del panel del personal
 │   └── sw.js                        # Service Worker Network-First
-├── backend/                         # (Pendiente) Funciones AWS Lambda y pruebas
+├── backend/
+│   ├── shared/                      # Identidad, validación, errores, logs, HTTP y DynamoDB comunes
+│   ├── lambdas/qp_validate_ticket/  # POST /tickets/{ticket_id}/validate
+│   ├── tests/                       # unit, integration (moto), contract (openapi.yaml) y packaging
+│   ├── pyproject.toml               # Configuración de pytest, cobertura y ruff
+│   └── requirements-dev.txt         # Solo desarrollo; las Lambdas usan únicamente boto3
 ├── terraform/                       # (Pendiente) Infraestructura como Código modular
 └── Documento de Especificación y Diseño de Sistema_quickAccess.docx
 ```
@@ -88,6 +93,22 @@ Luego abre en el navegador:
 | **Ziruma Tech Events** | `eventos@ziruma.demo` | `ORG-ZIRUMA` | `Organizador` | Segunda empresa 100% aislada (`CHARLA-AWS-01`); jamás cruza eventos ni asistentes con `ORG-NAILS-CO`. |
 
 También puedes usar la pestaña **Registrarse** en `staff.html` para crear una organización nueva desde cero.
+
+---
+
+## Pruebas del backend
+
+Requiere **Python 3.12**. No necesita cuenta de AWS: `moto` simula DynamoDB. Desde la raíz del repositorio, en PowerShell:
+
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest --cov
+.venv\Scripts\python -m ruff check .
+```
+
+En Linux o macOS usa `python3.12` y `.venv/bin/python`.
 
 ---
 
