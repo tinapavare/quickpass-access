@@ -193,3 +193,60 @@ def test_cancel_cumple_su_esquema(aws, status, ticket, ticket_id, user):
     actual, data, _ = invoke("qp_cancel_ticket", event)
     assert actual == status
     assert_matches(path, "patch", status, data)
+
+
+@pytest.mark.parametrize(
+    ("method", "resource", "status", "options"),
+    [
+        ("GET", "/courses", 200, {"user": claims()}),
+        ("GET", "/courses", 401, {"user": {}}),
+        ("POST", "/courses", 201, {"body": {"course_id": "NUEVO", "course_name": "Curso nuevo"}}),
+        ("POST", "/courses", 400, {"body": {}}),
+        ("POST", "/courses", 401, {"user": {}}),
+        ("POST", "/courses", 403, {"user": claims()}),
+        ("POST", "/courses", 409, {"body": {"course_id": COURSE, "course_name": "Repetido"}}),
+        ("PATCH", "/courses/{course_id}", 200, {"body": {"status": "archivado"}}),
+        ("PATCH", "/courses/{course_id}", 400, {"body": {}}),
+        ("PATCH", "/courses/{course_id}", 401, {"user": {}}),
+        ("PATCH", "/courses/{course_id}", 403, {"user": claims()}),
+        ("PATCH", "/courses/{course_id}", 404, {"id": "NADA", "body": {"status": "activo"}}),
+        ("POST", "/courses/{course_id}/sessions", 200, {"body": {"session_id": "S09"}}),
+        ("POST", "/courses/{course_id}/sessions", 400, {"body": {}}),
+        ("POST", "/courses/{course_id}/sessions", 401, {"user": {}}),
+        ("POST", "/courses/{course_id}/sessions", 403, {"user": claims()}),
+        (
+            "POST",
+            "/courses/{course_id}/sessions",
+            404,
+            {"id": "NADA", "body": {"session_id": "S9"}},
+        ),
+        ("POST", "/courses/{course_id}/sessions", 409, {"body": {"session_id": "S01"}}),
+        ("GET", "/courses/{course_id}/summary", 200, {}),
+        ("GET", "/courses/{course_id}/summary", 200, {"query": {"session_id": "S01"}}),
+        (
+            "GET",
+            "/courses/{course_id}/summary",
+            200,
+            {"query": {"session_id": "S01"}, "user": claims()},
+        ),
+        ("GET", "/courses/{course_id}/summary", 400, {"id": "#PROFILE"}),
+        ("GET", "/courses/{course_id}/summary", 401, {"user": {}}),
+        ("GET", "/courses/{course_id}/summary", 403, {"user": claims()}),
+        ("GET", "/courses/{course_id}/summary", 404, {"id": "NADA"}),
+    ],
+)
+def test_cursos_e_informes_cumplen_su_esquema(aws, method, resource, status, options):
+    put_course()
+    put_ticket()
+    event = make_event(
+        method,
+        resource,
+        path={"course_id": options.get("id", COURSE)},
+        body=options.get("body"),
+        query=options.get("query"),
+        claims=options.get("user", ORGANIZER),
+    )
+    function = "qp_course_summary" if resource.endswith("/summary") else "qp_courses"
+    actual, data, _ = invoke(function, event)
+    assert actual == status
+    assert_matches(resource, method, status, data)

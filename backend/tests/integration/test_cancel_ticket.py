@@ -1,5 +1,6 @@
 """PATCH /tickets/{ticket_id}/cancel contra DynamoDB simulado."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -198,6 +199,35 @@ def test_ingresar_y_anular_a_la_vez_deja_un_solo_estado(enrolled):
     # Los 5 ingresos comparten scan_id: si uno gana, los demás son reintentos válidos.
     assert (cancelled, checked_in) in {(1, 0), (0, 5)}
     assert get_ticket()["status"] == ("anulado" if cancelled else "ingresado")
+
+
+def test_conflicto_de_transaccion_se_reintenta(aws, enrolled, monkeypatch, no_sleep):
+    calls = []
+
+    def conflict_once(**kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ClientError(
+                {
+                    "Error": {"Code": "TransactionCanceledException"},
+                    "CancellationReasons": [{"Code": "TransactionConflict"}, {"Code": "None"}],
+                },
+                "TransactWriteItems",
+            )
+        return aws.transact_write_items(**kwargs)
+
+    monkeypatch.setattr(dynamo, "client", WrappedClient(aws, transact_write_items=conflict_once))
+    assert cancel()[0] == 200
+    assert len(calls) == 2
+
+
+def test_logs_sin_datos_personales(enrolled, capsys):
+    cancel()
+    cancel()
+    output = capsys.readouterr().out
+    for secret in (enrolled["attendee_id"], "Laura", TICKET, "ENR#", enrolled["lock_pk"][4:]):
+        assert secret not in output
+    assert [json.loads(line)["status"] for line in output.splitlines()] == [200, 409]
 
 
 @pytest.mark.parametrize("operation", ["transact_write_items", "update_item"])

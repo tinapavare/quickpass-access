@@ -3,6 +3,7 @@
 import re
 import unicodedata
 
+from shared import config
 from shared.errors import ApiError
 
 TICKET_ID = re.compile(r"QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", re.ASCII)
@@ -50,13 +51,28 @@ def session_id(value) -> str:
     )
 
 
+def sessions(value) -> list[str]:
+    """Lista de 1 a 30 sesiones, sin repetidas y en el orden recibido."""
+    if not isinstance(value, list) or not 1 <= len(value) <= config.MAX_SESSIONS:
+        raise ApiError("INVALID_PAYLOAD", "Un evento debe tener entre 1 y 30 sesiones.")
+    return list(dict.fromkeys(session_id(item) for item in value))
+
+
+def course_name(value) -> str:
+    return text(value, 3, 120, "El nombre del evento debe tener entre 3 y 120 caracteres.")
+
+
 def text(value, minimum: int, maximum: int, message: str) -> str:
     """Texto sin espacios en los extremos ni caracteres de control."""
     if isinstance(value, str):
         clean = value.strip()
         # Cc: control. Cs: mitades de un par UTF-16, que DynamoDB no puede guardar.
-        valid = not any(unicodedata.category(c) in {"Cc", "Cs"} for c in clean)
-        if valid and minimum <= len(clean) <= maximum:
+        if any(unicodedata.category(c) in {"Cc", "Cs"} for c in clean):
+            raise ApiError(
+                "INVALID_PAYLOAD",
+                "El texto contiene tabuladores, saltos de línea u otros caracteres no permitidos.",
+            )
+        if minimum <= len(clean) <= maximum:
             return clean
     raise ApiError("INVALID_PAYLOAD", message)
 

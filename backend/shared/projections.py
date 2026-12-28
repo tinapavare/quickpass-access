@@ -27,6 +27,15 @@ _VALIDATED = (
     "checked_in_at",
     "operator_id",
 )
+COURSE_FIELDS = (
+    "org_id",
+    "course_id",
+    "course_name",
+    "sessions",
+    "status",
+    "created_at",
+    "updated_at",
+)
 PUBLIC_TICKET_FIELDS = (
     "ticket_id",
     "course_id",
@@ -37,6 +46,11 @@ PUBLIC_TICKET_FIELDS = (
     "created_at",
     "checked_in_at",
 )
+
+
+def course(item: dict) -> dict:
+    """`Course` del catálogo."""
+    return {field: item.get(field) for field in COURSE_FIELDS}
 
 
 def ticket(item: dict) -> dict:

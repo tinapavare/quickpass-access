@@ -14,6 +14,8 @@ STATUS_REGISTERED = "registrado"
 STATUS_CHECKED_IN = "ingresado"
 STATUS_CANCELLED = "anulado"
 
+MAX_SESSIONS = 30
+
 COURSE_ACTIVE = "activo"
 COURSE_ARCHIVED = "archivado"
 

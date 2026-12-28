@@ -62,3 +62,42 @@ def test_scan_id_es_opcional():
 def test_scan_id_invalido(value):
     with pytest.raises(ApiError):
         validation.scan_id({"scan_id": value})
+
+
+def test_text_quita_espacios_y_respeta_los_limites():
+    assert validation.text("  Doña Marta ", 3, 10, "límite") == "Doña Marta"
+    for value in ("ab", " ab ", "x" * 11, 5, None):
+        with pytest.raises(ApiError) as error:
+            validation.text(value, 3, 10, "límite")
+        assert error.value.message == "límite"
+
+
+@pytest.mark.parametrize(
+    "value", ["Laura\tMartínez", "Laura\nMartínez", "Laura\x00", "Laura\ud800"]
+)
+def test_text_explica_los_caracteres_no_permitidos(value):
+    with pytest.raises(ApiError) as error:
+        validation.text(value, 2, 120, "límite")
+    assert "caracteres no permitidos" in error.value.message
+
+
+def test_attendee_id_en_minusculas():
+    assert validation.attendee_id(" Laura@Ejemplo.COM ") == "laura@ejemplo.com"
+
+
+@pytest.mark.parametrize("value", [False, None, "true", 1, [True]])
+def test_privacy_accepted_exige_el_booleano(value):
+    validation.privacy_accepted(True)
+    with pytest.raises(ApiError):
+        validation.privacy_accepted(value)
+
+
+def test_sessions_sin_repetidas_y_en_orden():
+    assert validation.sessions(["s02", "S01", "S02"]) == ["S02", "S01"]
+    assert len(validation.sessions([f"S{i}" for i in range(30)])) == 30
+
+
+@pytest.mark.parametrize("value", [None, [], "S01", [""], [1], [f"S{i}" for i in range(31)]])
+def test_sessions_invalidas(value):
+    with pytest.raises(ApiError):
+        validation.sessions(value)

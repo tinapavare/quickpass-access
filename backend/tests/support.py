@@ -51,7 +51,9 @@ def invoke(function: str, event: dict, request_id="req-1") -> tuple[int, dict, d
     return response["statusCode"], json.loads(response["body"]), response
 
 
-def put_course(org_id=ORG, course_id=COURSE, sessions=("S01", "S02"), status="activo") -> None:
+def put_course(
+    org_id=ORG, course_id=COURSE, sessions=("S01", "S02"), status="activo", **changes
+) -> None:
     dynamo.client.put_item(
         TableName="quickpass_courses",
         Item=dynamo.to_item(
@@ -62,6 +64,7 @@ def put_course(org_id=ORG, course_id=COURSE, sessions=("S01", "S02"), status="ac
                 "sessions": list(sessions),
                 "status": status,
                 "created_at": "2026-12-15T12:00:00.000Z",
+                **changes,
             }
         ),
     )

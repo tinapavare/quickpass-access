@@ -49,15 +49,39 @@ def from_item(attributes: dict | None) -> dict | None:
     return {k: _plain(_deserializer.deserialize(v)) for k, v in attributes.items()}
 
 
+def _projection(fields: tuple[str, ...] | None) -> dict:
+    """Limita los atributos leídos. Todo nombre lleva alias: `status` es palabra reservada."""
+    if not fields:
+        return {}
+    return {
+        "ProjectionExpression": ", ".join(f"#{name}" for name in fields),
+        "ExpressionAttributeNames": {f"#{name}": name for name in fields},
+    }
+
+
 def get_item(table: str, key: dict, fields: tuple[str, ...] | None = None) -> dict | None:
     """GetItem con lectura consistente. `fields` limita los atributos que se leen."""
-    options = {}
-    if fields:
-        # Todo nombre lleva alias: `status` es palabra reservada en DynamoDB.
-        options["ProjectionExpression"] = ", ".join(f"#{name}" for name in fields)
-        options["ExpressionAttributeNames"] = {f"#{name}": name for name in fields}
-    response = client.get_item(TableName=table, Key=to_item(key), ConsistentRead=True, **options)
+    response = client.get_item(
+        TableName=table, Key=to_item(key), ConsistentRead=True, **_projection(fields)
+    )
     return from_item(response.get("Item"))
+
+
+def query_all(table: str, condition: str, values: dict, fields=None, **options) -> list[dict]:
+    """Query completa: sigue `LastEvaluatedKey` para nunca truncar un resultado de más de 1 MB."""
+    items = []
+    while True:
+        response = client.query(
+            TableName=table,
+            KeyConditionExpression=condition,
+            ExpressionAttributeValues=to_item(values),
+            **_projection(fields),
+            **options,
+        )
+        items.extend(from_item(item) for item in response["Items"])
+        if "LastEvaluatedKey" not in response:
+            return items
+        options["ExclusiveStartKey"] = response["LastEvaluatedKey"]
 
 
 def error_code(error: ClientError) -> str:
