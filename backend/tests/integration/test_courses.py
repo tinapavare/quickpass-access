@@ -15,7 +15,7 @@ from support import (
     put_course,
 )
 
-from shared import dynamo
+from shared import config, dynamo
 
 ORGANIZER = claims(role="organizador", operator_id="org-4f92a1b2")
 RESERVED = ["#PROFILE", "%23PROFILE", "#OPERATOR#op-1", "%23OPERATOR%23op-1", "A", None]
@@ -237,6 +237,17 @@ def test_orden_de_los_rechazos_de_sesion(aws, course, session_id, expected):
     status, data = add_session(session_id)
     assert (status, data["error_code"]) == expected
     assert stored() == before
+
+
+@pytest.mark.parametrize("session_id", ["S01", "S02"])
+def test_otra_edicion_en_el_mismo_milisegundo_no_oculta_el_duplicado(aws, monkeypatch, session_id):
+    """Un `updated_at` igual no basta para tomar la escritura como propia."""
+    moment = config.utc_now()
+    monkeypatch.setattr(config, "utc_now", lambda: moment)
+    put_course()
+    assert add_session("S03")[0] == 200
+    assert update({"course_name": "Nombre editado"})[0] == 200
+    assert add_session(session_id)[1]["error_code"] == "SESSION_ALREADY_EXISTS"
 
 
 @pytest.mark.parametrize("session_id", [None, "", "S 1", "x" * 33])

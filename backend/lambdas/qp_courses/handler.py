@@ -112,7 +112,8 @@ def _explain_session_rejection(
             "Este evento está archivado. Reactívalo antes de agregar nuevas sesiones.",
         )
     if session_id in course["sessions"]:
-        if course.get("updated_at") == now:
+        # Un reintento del SDK deja la sesión al final y con esta misma hora.
+        if course["sessions"][-1] == session_id and course.get("updated_at") == now:
             return course
         raise ApiError(
             "SESSION_ALREADY_EXISTS", f"La sesión {session_id} ya existe en {course_id}."
