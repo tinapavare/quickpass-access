@@ -45,7 +45,7 @@ def identity_from_event(event: dict) -> Identity:
     }
 
     if (
-        claims.get("token_use", "id") != "id"
+        claims.get("token_use") != "id"
         or not _ORG_ID.fullmatch(org_id)
         or not operator_id
         or not roles

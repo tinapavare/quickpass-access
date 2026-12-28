@@ -35,6 +35,7 @@ def emit(level: str, event: str, **fields) -> None:
     }
     record.update({k: v for k, v in fields.items() if k in ALLOWED_FIELDS and v is not None})
     sys.stdout.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
 
 
 def ticket_ref(ticket_id: str) -> str:

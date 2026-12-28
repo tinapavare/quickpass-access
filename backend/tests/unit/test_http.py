@@ -69,6 +69,12 @@ def test_base64_corrupto_responde_400():
     assert call(lambda r: (200, r.json()), event=event)["statusCode"] == 400
 
 
+def test_sin_contexto_cada_llamada_tiene_su_propio_request_id():
+    handler = create_handler({ROUTE: Route(lambda r: (200, {"id": r.request_id}), None)})
+    bodies = {handler(make_event(*ROUTE), None)["body"] for _ in range(2)}
+    assert len(bodies) == 2
+
+
 def test_query_y_path_ausentes():
     request = Request(make_event("GET", "/demo"), "r")
     assert request.query("session_id") is None

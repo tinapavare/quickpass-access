@@ -1,11 +1,30 @@
 """Valida respuestas contra docs/openapi.yaml, sin aceptar campos que el contrato no declara."""
 
 import copy
+import re
+from datetime import datetime
 from functools import cache
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from support import OPENAPI
+
+# Sin un FormatChecker, jsonschema trata `format` como un comentario y acepta cualquier texto.
+FORMATS = FormatChecker(formats=())
+
+
+@FORMATS.checks("date-time", raises=ValueError)
+def _is_utc_datetime(value) -> bool:
+    """UTC ISO-8601 con milisegundos y `Z` (RN-08)."""
+    if not isinstance(value, str):
+        return True
+    pattern = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"
+    return bool(re.fullmatch(pattern, value, re.ASCII) and datetime.fromisoformat(value))
+
+
+@FORMATS.checks("email")
+def _is_email(value) -> bool:
+    return not isinstance(value, str) or bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value))
 
 
 @cache
@@ -40,5 +59,7 @@ def response_schema(path: str, method: str, status: int) -> dict:
 
 def assert_matches(path: str, method: str, status: int, body: dict) -> None:
     schema = response_schema(path, method, status)
-    errors = [e.message for e in Draft202012Validator(schema).iter_errors(body)]
+    errors = [
+        e.message for e in Draft202012Validator(schema, format_checker=FORMATS).iter_errors(body)
+    ]
     assert not errors, errors

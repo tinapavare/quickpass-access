@@ -3,6 +3,7 @@
 import base64
 import json
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -80,7 +81,7 @@ def create_handler(routes: dict[tuple[str, str], Route]) -> Callable[[dict, obje
         global _cold_start
         started = time.perf_counter()
         cold, _cold_start = _cold_start, False
-        request = Request(event, getattr(context, "aws_request_id", "") or "local")
+        request = Request(event, getattr(context, "aws_request_id", "") or str(uuid.uuid4()))
         level, code, failure = "INFO", None, {}
         try:
             status, body = _dispatch(request, routes)

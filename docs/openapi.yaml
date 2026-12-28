@@ -539,10 +539,16 @@ components:
       properties:
         course_id:
           type: string
+          minLength: 2
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_-]+$'
           description: Curso o evento activo seleccionado por el operador en puerta.
           example: CURSO-MANICURA-DIC
         session_id:
           type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
           description: Sesión activa del día seleccionada por el operador (RN-04).
           example: S01
         scan_id:
@@ -943,7 +949,6 @@ components:
             - registrado
             - ingresado
             - anulado
-          nullable: true
         ticket_course_id:
           type: string
           nullable: true

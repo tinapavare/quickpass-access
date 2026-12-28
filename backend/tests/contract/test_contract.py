@@ -1,10 +1,20 @@
 import pytest
-from openapi_schema import assert_matches, spec
+from openapi_schema import FORMATS, assert_matches, spec
 from support import COURSE, OTHER_ORG, TICKET, claims, invoke, make_event, put_course, put_ticket
 
 from shared.errors import CONFLICT_CONTEXT, ERROR_STATUS
 
 PATH = "/tickets/{ticket_id}/validate"
+
+
+def validate_event(ticket_id=TICKET, user=None) -> dict:
+    return make_event(
+        "POST",
+        PATH,
+        path={"ticket_id": ticket_id},
+        body={"course_id": COURSE, "session_id": "S01"},
+        claims=claims() if user is None else user,
+    )
 
 
 def test_version_del_contrato():
@@ -20,6 +30,45 @@ def test_catalogo_de_errores_identico_al_contrato():
     assert set(conflict) - {"error_code", "message"} == CONFLICT_CONTEXT
     conflicts = {code for code, status in ERROR_STATUS.items() if status == 409}
     assert conflicts == set(conflict["error_code"]["enum"])
+
+
+def test_ningun_enum_es_nullable_sin_listar_null():
+    """En OpenAPI 3.0, `nullable` no agrega null a un `enum`: esa combinación se contradice."""
+
+    def nodes(value):
+        if isinstance(value, dict):
+            yield value
+            value = list(value.values())
+        if isinstance(value, list):
+            for child in value:
+                yield from nodes(child)
+
+    assert not [n for n in nodes(spec()) if n.get("nullable") and None not in n.get("enum", [None])]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("created_at", "NOT-A-DATE"),
+        ("checked_in_at", "2026-13-40T99:00:00.000Z"),
+        ("checked_in_at", "2026-12-19T14:04:12.000-05:00"),
+        ("created_at", "2026-12-19T14:04:12Z"),
+    ],
+)
+def test_el_validador_detecta_fechas_invalidas(aws, field, value):
+    put_course()
+    put_ticket()
+    _, body, _ = invoke("qp_validate_ticket", validate_event())
+    assert_matches(PATH, "post", 200, body)
+    with pytest.raises(AssertionError):
+        assert_matches(PATH, "post", 200, {**body, field: value})
+
+
+@pytest.mark.parametrize(
+    ("value", "valid"), [("a@b.co", True), ("a@b", False), ("a b@c.co", False)]
+)
+def test_el_validador_revisa_correos(value, valid):
+    assert FORMATS.conforms(value, "email") is valid
 
 
 def test_perfil_declara_404_en_ambos_metodos():
@@ -47,13 +96,7 @@ def test_validate_cumple_su_esquema(aws, status, course, ticket, options):
         put_course(**course)
     if ticket is not None:
         put_ticket(**ticket)
-    event = make_event(
-        "POST",
-        PATH,
-        path={"ticket_id": options.get("ticket_id", TICKET)},
-        body={"course_id": COURSE, "session_id": "S01"},
-        claims=options.get("claims", claims()),
-    )
+    event = validate_event(options.get("ticket_id", TICKET), options.get("claims"))
     actual, body, _ = invoke("qp_validate_ticket", event)
     assert actual == status
     assert_matches(PATH, "post", status, body)
@@ -61,13 +104,6 @@ def test_validate_cumple_su_esquema(aws, status, course, ticket, options):
 
 def test_error_500_cumple_su_esquema(aws, monkeypatch):
     monkeypatch.setattr("shared.config.COURSES_TABLE", "tabla_inexistente")
-    event = make_event(
-        "POST",
-        PATH,
-        path={"ticket_id": TICKET},
-        body={"course_id": COURSE, "session_id": "S01"},
-        claims=claims(),
-    )
-    status, body, _ = invoke("qp_validate_ticket", event)
+    status, body, _ = invoke("qp_validate_ticket", validate_event())
     assert status == 500
     assert_matches(PATH, "post", 500, body)

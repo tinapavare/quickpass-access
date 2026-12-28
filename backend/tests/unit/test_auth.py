@@ -41,6 +41,7 @@ def test_operator_id_usa_sub_si_falta_el_claim():
         {"role": 3},
         {"operator_id": None, "sub": None},
         {"token_use": "access"},
+        {"token_use": None},
     ],
 )
 def test_claims_insuficientes_responden_401(changes):
