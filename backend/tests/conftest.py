@@ -1,6 +1,7 @@
 """Entorno AWS simulado. Las credenciales ficticias impiden tocar una cuenta real."""
 
 import os
+import threading
 
 os.environ.update(
     AWS_ACCESS_KEY_ID="testing",
@@ -42,8 +43,21 @@ def _attributes(*names):
 
 
 @pytest.fixture
-def aws():
-    """Las 2 tablas, el Sparse GSI y el TTL del Blueprint."""
+def aws(monkeypatch):
+    """Las 2 tablas, el Sparse GSI y el TTL del Blueprint.
+
+    DynamoDB ejecuta cada operación de forma atómica, pero moto no: revisa la condición y escribe
+    sin bloqueo. El candado por llamada reproduce esa garantía. Las lambdas siguen intercalando
+    sus lecturas y escrituras, que es lo que miden las pruebas de concurrencia.
+    """
+    atomic = threading.Lock()
+    call = dynamo.client._make_api_call
+
+    def atomic_call(operation, parameters):
+        with atomic:
+            return call(operation, parameters)
+
+    monkeypatch.setattr(dynamo.client, "_make_api_call", atomic_call)
     with mock_aws():
         dynamo.client.create_table(
             TableName="quickpass_courses",

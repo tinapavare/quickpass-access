@@ -1,6 +1,17 @@
 import pytest
 from openapi_schema import FORMATS, assert_matches, spec
-from support import COURSE, OTHER_ORG, TICKET, claims, invoke, make_event, put_course, put_ticket
+from support import (
+    ATTENDEE,
+    COURSE,
+    OTHER_ORG,
+    TICKET,
+    claims,
+    invoke,
+    make_event,
+    put_course,
+    put_lock,
+    put_ticket,
+)
 
 from shared.errors import CONFLICT_CONTEXT, ERROR_STATUS
 
@@ -107,3 +118,78 @@ def test_error_500_cumple_su_esquema(aws, monkeypatch):
     status, body, _ = invoke("qp_validate_ticket", validate_event())
     assert status == 500
     assert_matches(PATH, "post", 500, body)
+
+
+ORGANIZER = claims(role="organizador")
+CHECKED_IN = {"status": "ingresado", "checked_in_at": "2026-12-19T14:04:12.000Z"}
+
+
+@pytest.mark.parametrize(
+    ("status", "course", "ticket", "changes", "user"),
+    [
+        (201, {}, None, {}, ORGANIZER),
+        (400, None, None, {"privacy_accepted": False}, ORGANIZER),
+        (401, None, None, {}, {}),
+        (403, None, None, {}, claims()),
+        (404, None, None, {}, ORGANIZER),
+        (404, {}, None, {"session_id": "S99"}, ORGANIZER),
+        (409, {"status": "archivado"}, None, {}, ORGANIZER),
+        (409, {}, {}, {}, ORGANIZER),
+        (409, {}, CHECKED_IN, {}, ORGANIZER),
+    ],
+)
+def test_register_cumple_su_esquema(aws, status, course, ticket, changes, user):
+    if course is not None:
+        put_course(**course)
+    if ticket is not None:
+        put_lock(put_ticket(**ticket))
+    body = {
+        "course_id": COURSE,
+        "session_id": "S01",
+        "attendee_id": ATTENDEE,
+        "attendee_name": "Laura Martínez",
+        "privacy_accepted": True,
+        **changes,
+    }
+    event = make_event("POST", "/tickets", body=body, claims=user)
+    actual, data, _ = invoke("qp_register_ticket", event)
+    assert actual == status
+    assert_matches("/tickets", "post", status, data)
+
+
+@pytest.mark.parametrize(
+    ("status", "ticket", "ticket_id"),
+    [(200, {}, TICKET), (200, CHECKED_IN, TICKET), (400, None, "ENR#x"), (404, None, TICKET)],
+)
+def test_get_cumple_su_esquema(aws, status, ticket, ticket_id):
+    if ticket is not None:
+        put_ticket(**ticket)
+    path = "/tickets/{ticket_id}"
+    actual, data, _ = invoke(
+        "qp_get_ticket", make_event("GET", path, path={"ticket_id": ticket_id})
+    )
+    assert actual == status
+    assert_matches(path, "get", status, data)
+
+
+@pytest.mark.parametrize(
+    ("status", "ticket", "ticket_id", "user"),
+    [
+        (200, {}, TICKET, ORGANIZER),
+        (400, None, "ENR#x", ORGANIZER),
+        (401, None, TICKET, {}),
+        (403, None, TICKET, claims()),
+        (403, {"org_id": OTHER_ORG}, TICKET, ORGANIZER),
+        (404, None, TICKET, ORGANIZER),
+        (409, CHECKED_IN, TICKET, ORGANIZER),
+        (409, {"status": "anulado"}, TICKET, ORGANIZER),
+    ],
+)
+def test_cancel_cumple_su_esquema(aws, status, ticket, ticket_id, user):
+    if ticket is not None:
+        put_ticket(**ticket)
+    path = "/tickets/{ticket_id}/cancel"
+    event = make_event("PATCH", path, path={"ticket_id": ticket_id}, claims=user)
+    actual, data, _ = invoke("qp_cancel_ticket", event)
+    assert actual == status
+    assert_matches(path, "patch", status, data)

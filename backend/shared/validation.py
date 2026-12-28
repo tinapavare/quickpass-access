@@ -1,6 +1,7 @@
 """Validación de entradas. Todo identificador se valida antes de tocar DynamoDB."""
 
 import re
+import unicodedata
 
 from shared.errors import ApiError
 
@@ -47,6 +48,33 @@ def session_id(value) -> str:
         SESSION_ID,
         "session_id debe tener entre 1 y 32 caracteres alfanuméricos, guiones o guiones bajos.",
     )
+
+
+def text(value, minimum: int, maximum: int, message: str) -> str:
+    """Texto sin espacios en los extremos ni caracteres de control."""
+    if isinstance(value, str):
+        clean = value.strip()
+        # Cc: control. Cs: mitades de un par UTF-16, que DynamoDB no puede guardar.
+        valid = not any(unicodedata.category(c) in {"Cc", "Cs"} for c in clean)
+        if valid and minimum <= len(clean) <= maximum:
+            return clean
+    raise ApiError("INVALID_PAYLOAD", message)
+
+
+def attendee_id(value) -> str:
+    """Correo o documento en minúsculas, para agrupar a la persona entre sesiones (RN-05)."""
+    message = "attendee_id debe tener entre 3 y 120 caracteres."
+    clean = text(value, 3, 120, message)
+    return text(clean.lower(), 3, 120, message)
+
+
+def privacy_accepted(value) -> None:
+    """Exige el booleano `true`: "true" o 1 no cuentan como autorización expresa."""
+    if value is not True:
+        raise ApiError(
+            "INVALID_PAYLOAD",
+            "Debes confirmar la autorización de tratamiento de datos (Habeas Data).",
+        )
 
 
 def scan_id(body: dict) -> str:

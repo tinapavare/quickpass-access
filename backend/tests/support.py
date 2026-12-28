@@ -88,6 +88,27 @@ def put_ticket(ticket_id=TICKET, org_id=ORG, course_id=COURSE, session_id="S01",
     return item
 
 
+def put_lock(ticket: dict, **changes) -> None:
+    lock = {
+        "ticket_id": ticket["lock_pk"],
+        "ticket_id_ref": ticket["ticket_id"],
+        "expires_at": ticket["expires_at"],
+        **changes,
+    }
+    dynamo.client.put_item(TableName="quickpass_tickets", Item=dynamo.to_item(lock))
+
+
+class WrappedClient:
+    """Cliente real con algunas operaciones reemplazadas, para inyectar fallos."""
+
+    def __init__(self, real, **operations):
+        self._real = real
+        self.__dict__.update(operations)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
 def get_ticket(ticket_id=TICKET) -> dict | None:
     response = dynamo.client.get_item(
         TableName="quickpass_tickets",

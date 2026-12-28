@@ -49,6 +49,17 @@ def from_item(attributes: dict | None) -> dict | None:
     return {k: _plain(_deserializer.deserialize(v)) for k, v in attributes.items()}
 
 
+def get_item(table: str, key: dict, fields: tuple[str, ...] | None = None) -> dict | None:
+    """GetItem con lectura consistente. `fields` limita los atributos que se leen."""
+    options = {}
+    if fields:
+        # Todo nombre lleva alias: `status` es palabra reservada en DynamoDB.
+        options["ProjectionExpression"] = ", ".join(f"#{name}" for name in fields)
+        options["ExpressionAttributeNames"] = {f"#{name}": name for name in fields}
+    response = client.get_item(TableName=table, Key=to_item(key), ConsistentRead=True, **options)
+    return from_item(response.get("Item"))
+
+
 def error_code(error: ClientError) -> str:
     return error.response.get("Error", {}).get("Code", "")
 
@@ -56,6 +67,12 @@ def error_code(error: ClientError) -> str:
 def cancellation_codes(error: ClientError) -> list[str]:
     """Motivo de cada operación de una transacción cancelada, en el orden enviado."""
     return [r.get("Code", "None") for r in error.response.get("CancellationReasons", [])]
+
+
+def cancellation_item(error: ClientError, index: int) -> dict | None:
+    """Ítem que devolvió ALL_OLD para una operación de la transacción cancelada."""
+    reasons = error.response.get("CancellationReasons", [])
+    return from_item(reasons[index].get("Item")) if index < len(reasons) else None
 
 
 def is_conflict(error: ClientError) -> bool:

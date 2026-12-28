@@ -16,14 +16,11 @@ from shared.http import Request, Route, create_handler
 
 def _get_course(org_id: str, course_id: str) -> dict:
     """Lectura consistente: archivar un curso bloquea la puerta de inmediato."""
-    response = dynamo.client.get_item(
-        TableName=config.COURSES_TABLE,
-        Key=dynamo.to_item({"org_id": org_id, "course_id": course_id}),
-        ProjectionExpression="course_name, #status",
-        ExpressionAttributeNames={"#status": "status"},
-        ConsistentRead=True,
+    course = dynamo.get_item(
+        config.COURSES_TABLE,
+        {"org_id": org_id, "course_id": course_id},
+        fields=("course_name", "status"),
     )
-    course = dynamo.from_item(response.get("Item"))
     if course is None:
         raise ApiError("COURSE_NOT_FOUND", f"El evento {course_id} no existe en tu organización.")
     if course.get("status") == config.COURSE_ARCHIVED:

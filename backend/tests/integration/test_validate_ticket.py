@@ -11,6 +11,7 @@ from support import (
     ORG,
     OTHER_ORG,
     TICKET,
+    WrappedClient,
     all_keys,
     claims,
     get_ticket,
@@ -197,17 +198,6 @@ def test_sin_scan_id_cada_invocacion_es_distinta(door, scan_id):
     assert validate(scan_id=scan_id, request_id="req-2")[1]["error_code"] == "ALREADY_USED"
 
 
-class _Wrapped:
-    """Cliente real con `update_item` reemplazado."""
-
-    def __init__(self, real, update_item):
-        self._real = real
-        self.update_item = update_item
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
 @pytest.mark.parametrize("scan_id", ["scan-1", ...])
 def test_respuesta_perdida_y_reintento_del_sdk(door, monkeypatch, scan_id):
     """El primer intento se aplica, su respuesta se pierde y el SDK repite la escritura."""
@@ -216,7 +206,7 @@ def test_respuesta_perdida_y_reintento_del_sdk(door, monkeypatch, scan_id):
         door.update_item(**kwargs)
         return door.update_item(**kwargs)
 
-    monkeypatch.setattr(dynamo, "client", _Wrapped(door, applied_twice))
+    monkeypatch.setattr(dynamo, "client", WrappedClient(door, update_item=applied_twice))
     assert validate(scan_id=scan_id)[0] == 200
 
 
@@ -229,7 +219,7 @@ def test_choque_con_una_anulacion_en_vuelo_se_reintenta(door, monkeypatch, no_sl
             raise ClientError({"Error": {"Code": "TransactionConflictException"}}, "UpdateItem")
         return door.update_item(**kwargs)
 
-    monkeypatch.setattr(dynamo, "client", _Wrapped(door, conflict_once))
+    monkeypatch.setattr(dynamo, "client", WrappedClient(door, update_item=conflict_once))
     assert validate()[0] == 200
     assert len(calls) == 2
 
@@ -238,7 +228,7 @@ def test_falla_de_dynamodb_responde_500(door, monkeypatch):
     def fail(**_kwargs):
         raise ClientError({"Error": {"Code": "ThrottlingException"}}, "UpdateItem")
 
-    monkeypatch.setattr(dynamo, "client", _Wrapped(door, fail))
+    monkeypatch.setattr(dynamo, "client", WrappedClient(door, update_item=fail))
     status, data = validate()
     assert (status, data["error_code"]) == (500, "INTERNAL_ERROR")
 
