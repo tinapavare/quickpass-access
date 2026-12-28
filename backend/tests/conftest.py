@@ -11,13 +11,15 @@ os.environ.update(
     COURSES_TABLE="quickpass_courses",
     TICKETS_TABLE="quickpass_tickets",
     TICKETS_GSI="org-course-session-index",
+    USER_POOL_ID="us-east-1_prueba",
 )
 os.environ.pop("AWS_PROFILE", None)
 
 import pytest
 from moto import mock_aws
 
-from shared import dynamo
+from lambdas.qp_orgs import cognito as cognito_accounts
+from shared import config, dynamo
 
 GSI_FIELDS = [
     "org_id",
@@ -85,15 +87,53 @@ def aws(monkeypatch):
         yield dynamo.client
 
 
+@pytest.fixture
+def cognito(aws, monkeypatch):
+    """User Pool como lo creará Terraform: correo como usuario, política y claims inmutables."""
+    client = cognito_accounts.client
+    atomic = threading.Lock()
+    call = client._make_api_call
+
+    def atomic_call(operation, parameters):
+        with atomic:
+            return call(operation, parameters)
+
+    monkeypatch.setattr(client, "_make_api_call", atomic_call)
+    pool_id = client.create_user_pool(
+        PoolName="quickpass",
+        UsernameAttributes=["email"],
+        UsernameConfiguration={"CaseSensitive": False},
+        AdminCreateUserConfig={"AllowAdminCreateUserOnly": True},
+        Policies={
+            "PasswordPolicy": {
+                "MinimumLength": 8,
+                "RequireUppercase": True,
+                "RequireLowercase": True,
+                "RequireNumbers": True,
+                "RequireSymbols": False,
+            }
+        },
+        Schema=[
+            {"Name": name, "AttributeDataType": "String", "Mutable": False}
+            for name in ("org_id", "operator_id")
+        ],
+    )["UserPool"]["Id"]
+    for group in ("Organizador", "Operador"):
+        client.create_group(UserPoolId=pool_id, GroupName=group)
+    monkeypatch.setattr(config, "USER_POOL_ID", pool_id)
+    return client
+
+
 class _ForbiddenClient:
     def __getattr__(self, name):
-        raise AssertionError(f"No debía llamarse a DynamoDB: {name}")
+        raise AssertionError(f"No debía llamarse a AWS: {name}")
 
 
 @pytest.fixture
 def no_dynamo(monkeypatch):
-    """Falla la prueba si el código llega a tocar DynamoDB."""
+    """Falla la prueba si el código llega a tocar DynamoDB o Cognito."""
     monkeypatch.setattr(dynamo, "client", _ForbiddenClient())
+    monkeypatch.setattr(cognito_accounts, "client", _ForbiddenClient())
 
 
 @pytest.fixture

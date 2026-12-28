@@ -36,6 +36,7 @@ COURSE_FIELDS = (
     "created_at",
     "updated_at",
 )
+OPERATOR_FIELDS = ("operator_id", "org_id", "display_name", "email", "status", "created_at")
 PUBLIC_TICKET_FIELDS = (
     "ticket_id",
     "course_id",
@@ -46,6 +47,28 @@ PUBLIC_TICKET_FIELDS = (
     "created_at",
     "checked_in_at",
 )
+
+
+def organization_account(item: dict) -> dict:
+    """`OrganizationAccountResponse`, solo para el Organizador."""
+    return {
+        "org_id": item["org_id"],
+        "org_name": item["org_name"],
+        "organizer_name": item.get("organizer_name", ""),
+        "org_type": item["org_type"],
+        "contact_phone": item.get("contact_phone", ""),
+        "email": item["email"],
+        "role": "organizador",
+        "operator_id": item["operator_id"],
+        "display_name": f"Organizador · {item['org_name']}",
+        "created_at": item["created_at"],
+        "updated_at": item.get("updated_at"),
+    }
+
+
+def operator_account(item: dict) -> dict:
+    """`OperatorAccount` del listado de operadores."""
+    return {**{field: item[field] for field in OPERATOR_FIELDS}, "role": "operador"}
 
 
 def course(item: dict) -> dict:

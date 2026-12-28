@@ -22,7 +22,7 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 | :--- | :--- |
 | 1. Interfaz gráfica v2.8 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
 | 2. Contrato API (`docs/openapi.yaml`) | v2.3.1 definida (14 operaciones, 11 rutas, 7 Lambdas) |
-| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | En curso: Hitos 1 a 3 de 5 (`backend/shared/` y 6 de las 7 Lambdas; falta `qp-orgs`) |
+| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | En curso: Hitos 1 a 4 de 5 (`backend/shared/` y las 7 Lambdas; falta la revisión final) |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
 
 > **Límite de la maqueta:** los datos viven en el navegador donde se crean. Un pase enviado por WhatsApp no abre en otro teléfono hasta conectar el backend.
@@ -62,6 +62,7 @@ quickpass-access/
 │   └── sw.js                        # Service Worker Network-First
 ├── backend/
 │   ├── shared/                      # Identidad, validación, errores, logs, HTTP y DynamoDB comunes
+│   ├── lambdas/qp_orgs/             # Registro, perfil y operadores (Cognito)
 │   ├── lambdas/qp_courses/          # GET/POST /courses, PATCH /courses/{id} y sesiones
 │   ├── lambdas/qp_course_summary/   # GET /courses/{id}/summary
 │   ├── lambdas/qp_register_ticket/  # POST /tickets
@@ -103,7 +104,7 @@ También puedes usar la pestaña **Registrarse** en `staff.html` para crear una 
 
 ## Pruebas del backend
 
-Requiere **Python 3.12**. No necesita cuenta de AWS: `moto` simula DynamoDB. Desde la raíz del repositorio, en PowerShell:
+Requiere **Python 3.12**. No necesita cuenta de AWS: `moto` simula DynamoDB y Cognito. Desde la raíz del repositorio, en PowerShell:
 
 ```powershell
 cd backend

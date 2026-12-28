@@ -250,3 +250,67 @@ def test_cursos_e_informes_cumplen_su_esquema(aws, method, resource, status, opt
     actual, data, _ = invoke(function, event)
     assert actual == status
     assert_matches(resource, method, status, data)
+
+
+NEW_ORG = {
+    "org_name": "Clases de Cocina",
+    "email": "marta@ejemplo.com",
+    "password": "Segura2026",
+    "privacy_accepted": True,
+}
+NEW_OPERATOR = {
+    "display_name": "Portería Principal",
+    "email": "puerta2@nails.demo",
+    "temporary_password": "Puerta2026",
+}
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "body", "user"),
+    [
+        ("POST", "/orgs/register", 201, NEW_ORG, None),
+        ("POST", "/orgs/register", 400, {}, None),
+        ("POST", "/orgs/register", 409, {**NEW_ORG, "email": "ana@ejemplo.com"}, None),
+        ("GET", "/orgs/profile", 200, None, "organizador"),
+        ("GET", "/orgs/profile", 200, None, "operador"),
+        ("GET", "/orgs/profile", 401, None, ""),
+        ("GET", "/orgs/profile", 404, None, "ajeno"),
+        ("PATCH", "/orgs/profile", 200, {"org_name": "Nuevo", "contact_phone": ""}, "organizador"),
+        ("PATCH", "/orgs/profile", 400, {}, "organizador"),
+        ("PATCH", "/orgs/profile", 401, {}, ""),
+        ("PATCH", "/orgs/profile", 403, {}, "operador"),
+        ("PATCH", "/orgs/profile", 404, {"org_name": "Nuevo"}, "ajeno"),
+        ("GET", "/orgs/operators", 200, None, "organizador"),
+        ("GET", "/orgs/operators", 401, None, ""),
+        ("GET", "/orgs/operators", 403, None, "operador"),
+        ("POST", "/orgs/operators", 201, NEW_OPERATOR, "organizador"),
+        ("POST", "/orgs/operators", 400, {}, "organizador"),
+        ("POST", "/orgs/operators", 401, {}, ""),
+        ("POST", "/orgs/operators", 403, {}, "operador"),
+        (
+            "POST",
+            "/orgs/operators",
+            409,
+            {**NEW_OPERATOR, "email": "ana@ejemplo.com"},
+            "organizador",
+        ),
+    ],
+)
+def test_orgs_cumple_su_esquema(cognito, method, path, status, body, user):
+    first = {**NEW_ORG, "email": "ana@ejemplo.com"}
+    _, org, _ = invoke("qp_orgs", make_event("POST", "/orgs/register", body=first))
+    organizer = claims(org["org_id"], "organizador", org["operator_id"])
+    operator = {**NEW_OPERATOR, "email": "puerta1@nails.demo"}
+    event = make_event("POST", "/orgs/operators", body=operator, claims=organizer)
+    _, door, _ = invoke("qp_orgs", event)
+    tokens = {
+        None: None,
+        "": {},
+        "organizador": organizer,
+        "operador": claims(org["org_id"], "operador", door["operator_id"]),
+        "ajeno": claims(OTHER_ORG, "organizador"),
+    }
+    event = make_event(method, path, body=body, claims=tokens[user])
+    actual, data, _ = invoke("qp_orgs", event)
+    assert actual == status
+    assert_matches(path, method, status, data)

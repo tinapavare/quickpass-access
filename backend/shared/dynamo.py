@@ -84,6 +84,29 @@ def query_all(table: str, condition: str, values: dict, fields=None, **options) 
         options["ExclusiveStartKey"] = response["LastEvaluatedKey"]
 
 
+def update_existing(table: str, key: dict, changes: dict) -> dict | None:
+    """Actualiza un ítem y lo devuelve completo, o None si no existe.
+
+    Sin la condición, UpdateItem crearía un ítem nuevo con solo los campos enviados.
+    """
+    names = {f"#{name}": name for name in (*key, *changes)}
+    try:
+        response = client.update_item(
+            TableName=table,
+            Key=to_item(key),
+            UpdateExpression="SET " + ", ".join(f"#{name} = :{name}" for name in changes),
+            ConditionExpression=" AND ".join(f"attribute_exists(#{name})" for name in key),
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=to_item({f":{k}": v for k, v in changes.items()}),
+            ReturnValues="ALL_NEW",
+        )
+    except ClientError as error:
+        if error_code(error) != "ConditionalCheckFailedException":
+            raise
+        return None
+    return from_item(response["Attributes"])
+
+
 def error_code(error: ClientError) -> str:
     return error.response.get("Error", {}).get("Code", "")
 

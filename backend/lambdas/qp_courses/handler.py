@@ -83,21 +83,14 @@ def update_course(request: Request) -> tuple[int, dict]:
         raise ApiError("INVALID_PAYLOAD", "Envía course_name o status para actualizar el evento.")
 
     changes["updated_at"] = config.to_iso(config.utc_now())
-    try:
-        response = dynamo.client.update_item(
-            TableName=config.COURSES_TABLE,
-            Key=dynamo.to_item({"org_id": request.identity.org_id, "course_id": course_id}),
-            UpdateExpression="SET " + ", ".join(f"#{name} = :{name}" for name in changes),
-            # Sin esta condición, UpdateItem crearía un evento incompleto.
-            ConditionExpression="attribute_exists(course_id)",
-            ExpressionAttributeNames={f"#{name}": name for name in changes},
-            ExpressionAttributeValues=dynamo.to_item({f":{k}": v for k, v in changes.items()}),
-            ReturnValues="ALL_NEW",
-        )
-    except ClientError as error:
-        _rejected_item(error)
-        raise _not_found(course_id) from error
-    return 200, projections.course(dynamo.from_item(response["Attributes"]))
+    course = dynamo.update_existing(
+        config.COURSES_TABLE,
+        {"org_id": request.identity.org_id, "course_id": course_id},
+        changes,
+    )
+    if course is None:
+        raise _not_found(course_id)
+    return 200, projections.course(course)
 
 
 def _explain_session_rejection(

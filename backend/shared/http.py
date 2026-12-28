@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import time
 import uuid
 from collections.abc import Callable
@@ -23,6 +24,7 @@ _cold_start = True
 class Request:
     event: dict
     request_id: str
+    context: object = None
     identity: auth.Identity | None = None
     log_fields: dict = field(default_factory=dict)
 
@@ -32,6 +34,11 @@ class Request:
 
     def query(self, name: str):
         return (self.event.get("queryStringParameters") or {}).get(name)
+
+    def remaining_seconds(self) -> float:
+        """Tiempo que le queda a la Lambda. Fuera de AWS no hay límite."""
+        remaining = getattr(self.context, "get_remaining_time_in_millis", None)
+        return remaining() / 1000 if remaining else math.inf
 
     def json(self) -> dict:
         """Body como objeto JSON. Cualquier otra cosa responde 400."""
@@ -81,12 +88,16 @@ def create_handler(routes: dict[tuple[str, str], Route]) -> Callable[[dict, obje
         global _cold_start
         started = time.perf_counter()
         cold, _cold_start = _cold_start, False
-        request = Request(event, getattr(context, "aws_request_id", "") or str(uuid.uuid4()))
+        request = Request(
+            event, getattr(context, "aws_request_id", "") or str(uuid.uuid4()), context
+        )
         level, code, failure = "INFO", None, {}
         try:
             status, body = _dispatch(request, routes)
         except ApiError as error:
             status, body, code = error.status, error.to_body(), error.error_code
+            if error.__cause__:  # Conserva la causa técnica de un error traducido
+                failure = {"aws_error_code": log.aws_error_code(error.__cause__)}
         except Exception as error:  # noqa: BLE001 - toda falla inesperada responde 500 con JSON
             level, failure = "ERROR", log.exception_fields(error)
             api_error = ApiError(
@@ -96,20 +107,17 @@ def create_handler(routes: dict[tuple[str, str], Route]) -> Callable[[dict, obje
             status, body, code = api_error.status, api_error.to_body(), api_error.error_code
 
         identity = request.identity
-        log.emit(
-            level,
-            "request",
-            request_id=request.request_id,
-            route=f"{event.get('httpMethod')} {event.get('resource')}",
-            status=status,
-            error_code=code,
-            latency_ms=round((time.perf_counter() - started) * 1000, 1),
-            org_id=identity.org_id if identity else None,
-            role=identity.role if identity else None,
-            cold_start=cold,
-            **request.log_fields,
-            **failure,
-        )
+        fields = {
+            "request_id": request.request_id,
+            "route": f"{event.get('httpMethod')} {event.get('resource')}",
+            "status": status,
+            "error_code": code,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+            "org_id": identity.org_id if identity else None,
+            "role": identity.role if identity else None,
+            "cold_start": cold,
+        }
+        log.emit(level, "request", **{**fields, **request.log_fields, **failure})
         return _response(status, body)
 
     return lambda_handler

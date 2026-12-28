@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 COURSES_TABLE = os.environ.get("COURSES_TABLE", "quickpass_courses")
 TICKETS_TABLE = os.environ.get("TICKETS_TABLE", "quickpass_tickets")
 TICKETS_GSI = os.environ.get("TICKETS_GSI", "org-course-session-index")
+USER_POOL_ID = os.environ.get("USER_POOL_ID", "")  # Solo la usa qp-orgs
 FUNCTION_NAME = os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "local")
 
 TTL_SECONDS = 365 * 24 * 60 * 60

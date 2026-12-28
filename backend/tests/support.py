@@ -45,9 +45,9 @@ def make_event(method, resource, *, path=None, body=None, query=None, claims=Non
     }
 
 
-def invoke(function: str, event: dict, request_id="req-1") -> tuple[int, dict, dict]:
+def invoke(function: str, event: dict, request_id="req-1", **context) -> tuple[int, dict, dict]:
     module = importlib.import_module(f"lambdas.{function}.handler")
-    response = module.lambda_handler(event, SimpleNamespace(aws_request_id=request_id))
+    response = module.lambda_handler(event, SimpleNamespace(aws_request_id=request_id, **context))
     return response["statusCode"], json.loads(response["body"]), response
 
 

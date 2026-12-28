@@ -18,6 +18,7 @@ ALLOWED_FIELDS = frozenset(
         "role",
         "cold_start",
         "ticket_ref",
+        "user_sub",
         "error_type",
         "aws_error_code",
         "location",
@@ -43,12 +44,17 @@ def ticket_ref(ticket_id: str) -> str:
     return hashlib.sha256(ticket_id.encode()).hexdigest()[:8]
 
 
+def aws_error_code(error: BaseException) -> str | None:
+    response = getattr(error, "response", None)
+    return response.get("Error", {}).get("Code") if isinstance(response, dict) else None
+
+
 def exception_fields(error: BaseException) -> dict:
     """Tipo, código AWS y ubicación. El mensaje se omite porque puede contener datos personales."""
     fields = {"error_type": type(error).__name__}
-    response = getattr(error, "response", None)
-    if isinstance(response, dict):
-        fields["aws_error_code"] = response.get("Error", {}).get("Code")
+    code = aws_error_code(error)
+    if code:
+        fields["aws_error_code"] = code
     frames = traceback.extract_tb(error.__traceback__)
     own = [f for f in frames if "shared" in f.filename or "lambdas" in f.filename] or frames
     if own:

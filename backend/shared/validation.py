@@ -9,6 +9,14 @@ from shared.errors import ApiError
 TICKET_ID = re.compile(r"QP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", re.ASCII)
 COURSE_ID = re.compile(r"[A-Za-z0-9_-]{2,64}", re.ASCII)
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,32}", re.ASCII)
+EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+PASSWORD = re.compile(r"(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}", re.ASCII)
+PASSWORD_MESSAGE = (
+    "La contraseña debe tener al menos 8 caracteres, "  # noqa: S105 - mensaje, no clave
+    "incluyendo mayúscula, minúscula y número."
+)
+EMAIL_MAX = 128  # Límite de Cognito para el nombre de usuario
+ORG_TYPES = ("clases", "academia", "reunion", "empresa")
 SCAN_ID_MAX = 64
 
 
@@ -84,13 +92,33 @@ def attendee_id(value) -> str:
     return text(clean.lower(), 3, 120, message)
 
 
-def privacy_accepted(value) -> None:
+def privacy_accepted(
+    value, message="Debes confirmar la autorización de tratamiento de datos (Habeas Data)."
+) -> None:
     """Exige el booleano `true`: "true" o 1 no cuentan como autorización expresa."""
     if value is not True:
-        raise ApiError(
-            "INVALID_PAYLOAD",
-            "Debes confirmar la autorización de tratamiento de datos (Habeas Data).",
-        )
+        raise ApiError("INVALID_PAYLOAD", message)
+
+
+def email(value) -> str:
+    message = "Ingresa un correo electrónico válido."
+    clean = text(value, 3, EMAIL_MAX, message).lower()
+    if len(clean) > EMAIL_MAX or not EMAIL.fullmatch(clean):
+        raise ApiError("INVALID_PAYLOAD", message)
+    return clean
+
+
+def password(value) -> str:
+    """Misma política que el User Pool. No se recorta: un espacio puede ser intencional."""
+    if not isinstance(value, str) or not PASSWORD.fullmatch(value):
+        raise ApiError("INVALID_PAYLOAD", PASSWORD_MESSAGE)
+    return value
+
+
+def org_type(value) -> str:
+    if value not in ORG_TYPES:
+        raise ApiError("INVALID_PAYLOAD", "El tipo debe ser clases, academia, reunion o empresa.")
+    return value
 
 
 def scan_id(body: dict) -> str:
