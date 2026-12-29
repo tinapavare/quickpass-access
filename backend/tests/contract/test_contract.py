@@ -1,18 +1,25 @@
 import pytest
-from openapi_schema import FORMATS, assert_matches, spec
+from botocore.exceptions import ClientError
+from openapi_schema import CHECKED, FORMATS, assert_matches, operations, spec
 from support import (
     ATTENDEE,
     COURSE,
     OTHER_ORG,
     TICKET,
+    VALID_REQUESTS,
+    WrappedClient,
+    all_routes,
     claims,
     invoke,
     make_event,
     put_course,
     put_lock,
     put_ticket,
+    send_valid,
 )
 
+from lambdas.qp_orgs import cognito as accounts
+from shared import dynamo
 from shared.errors import CONFLICT_CONTEXT, ERROR_STATUS
 
 PATH = "/tickets/{ticket_id}/validate"
@@ -30,8 +37,18 @@ def validate_event(ticket_id=TICKET, user=None) -> dict:
 
 def test_version_del_contrato():
     assert spec()["info"]["version"] == "2.3.1"
-    operations = [m for p in spec()["paths"].values() for m in p if m in {"get", "post", "patch"}]
-    assert (len(spec()["paths"]), len(operations)) == (11, 14)
+    assert (len(spec()["paths"]), len(operations())) == (11, 14)
+
+
+def test_cada_operacion_tiene_exactamente_una_lambda():
+    assert set(all_routes()) == set(operations()) == set(VALID_REQUESTS)
+    assert len({function for function, _ in all_routes().values()}) == 7
+
+
+def test_las_rutas_publicas_son_las_del_contrato():
+    public = {key for key, operation in operations().items() if operation.get("security") == []}
+    assert {key for key, (_, route) in all_routes().items() if route.roles is None} == public
+    assert public == {("POST", "/orgs/register"), ("GET", "/tickets/{ticket_id}")}
 
 
 def test_catalogo_de_errores_identico_al_contrato():
@@ -111,13 +128,6 @@ def test_validate_cumple_su_esquema(aws, status, course, ticket, options):
     actual, body, _ = invoke("qp_validate_ticket", event)
     assert actual == status
     assert_matches(PATH, "post", status, body)
-
-
-def test_error_500_cumple_su_esquema(aws, monkeypatch):
-    monkeypatch.setattr("shared.config.COURSES_TABLE", "tabla_inexistente")
-    status, body, _ = invoke("qp_validate_ticket", validate_event())
-    assert status == 500
-    assert_matches(PATH, "post", 500, body)
 
 
 ORGANIZER = claims(role="organizador")
@@ -314,3 +324,52 @@ def test_orgs_cumple_su_esquema(cognito, method, path, status, body, user):
     actual, data, _ = invoke("qp_orgs", event)
     assert actual == status
     assert_matches(path, method, status, data)
+
+
+def _failure(code):
+    def operation(**_kwargs):
+        raise ClientError({"Error": {"Code": code}}, "Operacion")
+
+    return operation
+
+
+@pytest.mark.parametrize("key", VALID_REQUESTS)
+def test_una_falla_interna_cumple_su_esquema(monkeypatch, key):
+    class Broken:
+        def __getattr__(self, _name):
+            return _failure("InternalServerError")
+
+    monkeypatch.setattr(dynamo, "client", Broken())
+    monkeypatch.setattr(accounts, "client", Broken())
+    status, data = send_valid(key, ORGANIZER)
+    assert (status, data["error_code"]) == (500, "INTERNAL_ERROR")
+    assert_matches(key[1], key[0], 500, data)
+
+
+@pytest.mark.parametrize("path", ["/orgs/register", "/orgs/operators"])
+def test_el_limite_de_cognito_cumple_su_esquema(cognito, monkeypatch, path):
+    wrapped = WrappedClient(cognito, admin_create_user=_failure("TooManyRequestsException"))
+    monkeypatch.setattr(accounts, "client", wrapped)
+    status, data = send_valid(("POST", path), ORGANIZER)
+    assert status == 429
+    assert_matches(path, "POST", 429, data)
+
+
+def test_toda_respuesta_documentada_esta_probada(request):
+    """Debe ser la última: revisa lo que compararon las pruebas anteriores de este archivo."""
+    here = {item.function.__name__ for item in request.session.items if item.path == request.path}
+    defined = {name for name in vars(request.module) if name.startswith("test_")}
+    if here != defined:
+        pytest.skip("Solo tiene sentido al ejecutar el archivo completo")
+
+    documented = {
+        (*key, int(status))
+        for key, operation in operations().items()
+        for status in operation["responses"]
+    }
+    # API Gateway genera los demás 429 antes de llegar a una Lambda: se prueban en AWS.
+    gateway = {
+        r for r in documented if r[2] == 429 and r[1] not in ("/orgs/register", "/orgs/operators")
+    }
+    gateway.add(("GET", "/orgs/operators", 429))
+    assert documented - CHECKED == gateway

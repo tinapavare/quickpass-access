@@ -120,4 +120,5 @@ def create_handler(routes: dict[tuple[str, str], Route]) -> Callable[[dict, obje
         log.emit(level, "request", **{**fields, **request.log_fields, **failure})
         return _response(status, body)
 
+    lambda_handler.routes = routes  # Permite comparar las rutas con el contrato en las pruebas
     return lambda_handler

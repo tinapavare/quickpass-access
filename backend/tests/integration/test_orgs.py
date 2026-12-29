@@ -1,6 +1,5 @@
 """Registro, perfil y operadores contra Cognito y DynamoDB simulados."""
 
-import base64
 import itertools
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +12,7 @@ from botocore.exceptions import (
     ReadTimeoutError,
     SSLError,
 )
-from support import ORG, OTHER_ORG, WrappedClient, all_keys, claims, invoke, make_event
+from support import ORG, OTHER_ORG, WrappedClient, all_keys, claims, invoke, login, make_event
 
 from lambdas.qp_orgs import cognito as accounts
 from lambdas.qp_orgs import service
@@ -100,22 +99,6 @@ def put_operator(operator_id="op-7c1e09ab", org_id=ORG, **changes) -> None:
     dynamo.client.put_item(TableName="quickpass_courses", Item=dynamo.to_item(item))
 
 
-def login(client, email=EMAIL, password=PASSWORD) -> dict:
-    """Inicia sesión como lo hará el frontend y devuelve los claims del ID Token."""
-    app = client.create_user_pool_client(
-        UserPoolId=config.USER_POOL_ID,
-        ClientName="web",
-        ExplicitAuthFlows=["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
-    )["UserPoolClient"]["ClientId"]
-    token = client.initiate_auth(
-        ClientId=app,
-        AuthFlow="USER_PASSWORD_AUTH",
-        AuthParameters={"USERNAME": email, "PASSWORD": password},
-    )["AuthenticationResult"]["IdToken"]
-    payload = token.split(".")[1]
-    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-
-
 def aws_error(code):
     return ClientError({"Error": {"Code": code, "Message": f"fallo de {EMAIL}"}}, "Operacion")
 
@@ -167,7 +150,7 @@ def test_registra_y_permite_iniciar_sesion(cognito):
     assert data["display_name"] == "Organizador · Clases de Cocina Doña Marta"
     assert (data["role"], data["updated_at"]) == ("organizador", None)
 
-    token = login(cognito)
+    token = login(cognito, EMAIL, PASSWORD)
     assert token["custom:org_id"] == data["org_id"]
     assert token["custom:operator_id"] == data["operator_id"]
     assert token["cognito:groups"] == ["Organizador"]
@@ -191,7 +174,7 @@ def test_ignora_identificadores_enviados_por_el_cliente(cognito):
     _, data = register(org_id=ORG, operator_id="op-1", role="operador")
     assert data["org_id"] != ORG
     assert data["operator_id"].startswith("org-")
-    assert login(cognito)["cognito:groups"] == ["Organizador"]
+    assert login(cognito, EMAIL, PASSWORD)["cognito:groups"] == ["Organizador"]
 
 
 @pytest.mark.parametrize(
@@ -242,7 +225,7 @@ def test_crea_un_operador_en_la_organizacion_del_token(cognito):
     assert (data["role"], data["status"]) == ("operador", "activo")
     assert not {"password", "temporary_password"} & set(data)
 
-    token = login(cognito)
+    token = login(cognito, EMAIL, PASSWORD)
     assert token["custom:org_id"] == ORG
     assert token["cognito:groups"] == ["Operador"]
 
@@ -385,7 +368,9 @@ def test_correo_existente_conserva_la_cuenta_previa(cognito, create):
     )
     assert (status, data["error_code"]) == (409, "EMAIL_ALREADY_REGISTERED")
     assert users(cognito) == before
-    assert login(cognito)["custom:org_id"] == first["org_id"]  # La clave original sigue sirviendo.
+    assert (
+        login(cognito, EMAIL, PASSWORD)["custom:org_id"] == first["org_id"]
+    )  # La clave original sigue sirviendo.
     assert len(items()) == 1
 
 
@@ -515,14 +500,14 @@ def test_si_la_cuenta_si_se_creo_el_alta_continua(cognito, monkeypatch, error, c
     wrapped = WrappedClient(cognito, admin_create_user=failing(error, cognito.admin_create_user))
     monkeypatch.setattr(accounts, "client", wrapped)
     assert create()[0] == 201
-    assert login(cognito)["custom:operator_id"] == items()[0]["operator_id"]
+    assert login(cognito, EMAIL, PASSWORD)["custom:operator_id"] == items()[0]["operator_id"]
 
 
 def test_una_respuesta_cortada_al_crear_no_detiene_el_alta(cognito, monkeypatch):
     wrapped = WrappedClient(cognito, admin_create_user=truncated(cognito.admin_create_user))
     monkeypatch.setattr(accounts, "client", wrapped)
     assert register()[0] == 201
-    assert login(cognito)["custom:operator_id"] == items()[0]["operator_id"]
+    assert login(cognito, EMAIL, PASSWORD)["custom:operator_id"] == items()[0]["operator_id"]
 
 
 def test_si_la_cuenta_no_se_creo_responde_500(cognito, monkeypatch):

@@ -22,7 +22,7 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 | :--- | :--- |
 | 1. Interfaz gráfica v2.8 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
 | 2. Contrato API (`docs/openapi.yaml`) | v2.3.1 definida (14 operaciones, 11 rutas, 7 Lambdas) |
-| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | En curso: Hitos 1 a 4 de 5 (`backend/shared/` y las 7 Lambdas; falta la revisión final) |
+| 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Completo: 7 Lambdas y 14 operaciones probadas con AWS simulado; falta desplegarlo |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
 
 > **Límite de la maqueta:** los datos viven en el navegador donde se crean. Un pase enviado por WhatsApp no abre en otro teléfono hasta conectar el backend.
@@ -69,7 +69,7 @@ quickpass-access/
 │   ├── lambdas/qp_get_ticket/       # GET /tickets/{ticket_id} (público)
 │   ├── lambdas/qp_validate_ticket/  # POST /tickets/{ticket_id}/validate
 │   ├── lambdas/qp_cancel_ticket/    # PATCH /tickets/{ticket_id}/cancel
-│   ├── tests/                       # unit, integration (moto), contract (openapi.yaml) y packaging
+│   ├── tests/                       # unit, integration (moto), contract (openapi.yaml), e2e y packaging
 │   ├── pyproject.toml               # Configuración de pytest, cobertura y ruff
 │   └── requirements-dev.txt         # Solo desarrollo; las Lambdas usan únicamente boto3
 ├── terraform/                       # (Pendiente) Infraestructura como Código modular

@@ -1,11 +1,13 @@
 """Datos y utilidades que comparten las pruebas."""
 
+import base64
 import importlib
 import json
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
-from shared import dynamo, ids
+from shared import config, dynamo, ids
 
 BACKEND = Path(__file__).resolve().parents[1]
 OPENAPI = BACKEND.parent / "docs" / "openapi.yaml"
@@ -49,6 +51,95 @@ def invoke(function: str, event: dict, request_id="req-1", **context) -> tuple[i
     module = importlib.import_module(f"lambdas.{function}.handler")
     response = module.lambda_handler(event, SimpleNamespace(aws_request_id=request_id, **context))
     return response["statusCode"], json.loads(response["body"]), response
+
+
+@cache
+def all_routes() -> dict[tuple[str, str], tuple[str, object]]:
+    """Rutas que declaran las 7 Lambdas: (método, ruta) → (función, Route)."""
+    found = {}
+    for path in sorted((BACKEND / "lambdas").glob("*/handler.py")):
+        function = path.parent.name
+        module = importlib.import_module(f"lambdas.{function}.handler")
+        for key, route in module.lambda_handler.routes.items():
+            assert key not in found, f"{key} está en dos Lambdas"
+            found[key] = (function, route)
+    return found
+
+
+# Una petición válida por operación. `path` y `query` solo donde la ruta los usa.
+VALID_REQUESTS = {
+    ("POST", "/orgs/register"): {
+        "body": {
+            "org_name": "Clases de Cocina",
+            "email": "nueva@ejemplo.com",
+            "password": "Segura2026",
+            "privacy_accepted": True,
+        }
+    },
+    ("GET", "/orgs/profile"): {},
+    ("PATCH", "/orgs/profile"): {"body": {"org_name": "Nuevo Nombre"}},
+    ("GET", "/orgs/operators"): {},
+    ("POST", "/orgs/operators"): {
+        "body": {
+            "display_name": "Portería",
+            "email": "puerta9@nails.demo",
+            "temporary_password": "Puerta2026",
+        }
+    },
+    ("GET", "/courses"): {},
+    ("POST", "/courses"): {"body": {"course_id": "NUEVO", "course_name": "Curso nuevo"}},
+    ("PATCH", "/courses/{course_id}"): {
+        "path": {"course_id": COURSE},
+        "body": {"status": "archivado"},
+    },
+    ("POST", "/courses/{course_id}/sessions"): {
+        "path": {"course_id": COURSE},
+        "body": {"session_id": "S09"},
+    },
+    ("GET", "/courses/{course_id}/summary"): {
+        "path": {"course_id": COURSE},
+        "query": {"session_id": "S01"},
+    },
+    ("POST", "/tickets"): {
+        "body": {
+            "course_id": COURSE,
+            "session_id": "S01",
+            "attendee_id": ATTENDEE,
+            "attendee_name": "Laura Martínez",
+            "privacy_accepted": True,
+        }
+    },
+    ("GET", "/tickets/{ticket_id}"): {"path": {"ticket_id": TICKET}},
+    ("POST", "/tickets/{ticket_id}/validate"): {
+        "path": {"ticket_id": TICKET},
+        "body": {"course_id": COURSE, "session_id": "S01"},
+    },
+    ("PATCH", "/tickets/{ticket_id}/cancel"): {"path": {"ticket_id": TICKET}},
+}
+
+
+def send_valid(key: tuple[str, str], user: dict | None, **changes) -> tuple[int, dict]:
+    """Envía la petición válida de una operación con la identidad indicada."""
+    function, _ = all_routes()[key]
+    event = make_event(*key, claims=user, **{**VALID_REQUESTS[key], **changes})
+    status, data, _ = invoke(function, event)
+    return status, data
+
+
+def login(client, email: str, password: str) -> dict:
+    """Inicia sesión como lo hará el frontend y devuelve los claims del ID Token."""
+    app = client.create_user_pool_client(
+        UserPoolId=config.USER_POOL_ID,
+        ClientName="web",
+        ExplicitAuthFlows=["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
+    )["UserPoolClient"]["ClientId"]
+    token = client.initiate_auth(
+        ClientId=app,
+        AuthFlow="USER_PASSWORD_AUTH",
+        AuthParameters={"USERNAME": email, "PASSWORD": password},
+    )["AuthenticationResult"]["IdToken"]
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
 def put_course(

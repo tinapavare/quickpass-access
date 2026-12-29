@@ -57,9 +57,22 @@ def response_schema(path: str, method: str, status: int) -> dict:
     return response["content"]["application/json"]["schema"]
 
 
+CHECKED: set[tuple[str, str, int]] = set()  # Respuestas documentadas que ya se compararon
+
+
+def operations() -> dict[tuple[str, str], dict]:
+    """Las operaciones del contrato, por método y ruta."""
+    return {
+        (method.upper(), path): operation
+        for path, methods in spec()["paths"].items()
+        for method, operation in methods.items()
+    }
+
+
 def assert_matches(path: str, method: str, status: int, body: dict) -> None:
     schema = response_schema(path, method, status)
     errors = [
         e.message for e in Draft202012Validator(schema, format_checker=FORMATS).iter_errors(body)
     ]
     assert not errors, errors
+    CHECKED.add((method.upper(), path, status))
