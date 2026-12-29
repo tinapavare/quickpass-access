@@ -6,7 +6,13 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
+from botocore.exceptions import (
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+    SSLError,
+)
 from support import ORG, OTHER_ORG, WrappedClient, all_keys, claims, invoke, make_event
 
 from lambdas.qp_orgs import cognito as accounts
@@ -126,6 +132,22 @@ def failing(error, after=None):
 
 
 TIMEOUT = ReadTimeoutError(endpoint_url="https://cognito-idp")
+NO_CONNECTION = ConnectTimeoutError(endpoint_url="https://cognito-idp")
+BROKEN_TLS = SSLError(endpoint_url="https://cognito-idp", error="cortada")
+# Así representa botocore un 504 del borde de AWS, sin JSON de error.
+GATEWAY_504 = ClientError(
+    {"Error": {"Code": "504"}, "ResponseMetadata": {"HTTPStatusCode": 504}}, "AdminCreateUser"
+)
+
+
+def truncated(after):
+    """HTTP 200 con el cuerpo cortado: botocore no falla, devuelve una respuesta sin datos."""
+
+    def operation(**kwargs):
+        after(**kwargs)
+        return {"ResponseMetadata": {"HTTPStatusCode": 200}}
+
+    return operation
 
 
 # --- Registro de la organización ---
@@ -459,7 +481,9 @@ def test_rollback_sobre_una_cuenta_ya_borrada(cognito, monkeypatch, capsys):
     assert "ROLLBACK_FAILED" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("error", [aws_error("InternalErrorException"), TIMEOUT])
+@pytest.mark.parametrize(
+    "error", [aws_error("InternalErrorException"), TIMEOUT, NO_CONNECTION, ValueError()]
+)
 def test_rollback_fallido_deja_una_alerta_sin_datos_personales(
     cognito, monkeypatch, capsys, no_sleep, error
 ):
@@ -483,12 +507,21 @@ def test_rollback_fallido_deja_una_alerta_sin_datos_personales(
 # --- AdminCreateUser sin respuesta ---
 
 
-@pytest.mark.parametrize("error", [TIMEOUT, aws_error("InternalErrorException")])
+@pytest.mark.parametrize(
+    "error", [TIMEOUT, BROKEN_TLS, GATEWAY_504, aws_error("InternalErrorException")]
+)
 @pytest.mark.parametrize("create", CREATE)
 def test_si_la_cuenta_si_se_creo_el_alta_continua(cognito, monkeypatch, error, create):
     wrapped = WrappedClient(cognito, admin_create_user=failing(error, cognito.admin_create_user))
     monkeypatch.setattr(accounts, "client", wrapped)
     assert create()[0] == 201
+    assert login(cognito)["custom:operator_id"] == items()[0]["operator_id"]
+
+
+def test_una_respuesta_cortada_al_crear_no_detiene_el_alta(cognito, monkeypatch):
+    wrapped = WrappedClient(cognito, admin_create_user=truncated(cognito.admin_create_user))
+    monkeypatch.setattr(accounts, "client", wrapped)
+    assert register()[0] == 201
     assert login(cognito)["custom:operator_id"] == items()[0]["operator_id"]
 
 
@@ -510,10 +543,22 @@ def test_si_la_cuenta_es_de_otra_persona_no_se_toca(cognito, monkeypatch):
     assert users(cognito) == before
 
 
-@pytest.mark.parametrize("error", [TIMEOUT, aws_error("InternalErrorException")])
-def test_si_no_se_puede_confirmar_deja_una_alerta(cognito, monkeypatch, capsys, error):
+@pytest.mark.parametrize(
+    "confirm",
+    [
+        failing(TIMEOUT),
+        failing(NO_CONNECTION),
+        failing(BROKEN_TLS),
+        failing(aws_error("InternalErrorException")),
+        truncated(lambda **_kwargs: None),
+    ],
+)
+def test_si_no_se_puede_confirmar_deja_una_alerta(cognito, monkeypatch, capsys, confirm):
+    """La cuenta quedó a medias y no hay forma de saberlo: siempre debe sonar la alarma."""
     wrapped = WrappedClient(
-        cognito, admin_create_user=failing(TIMEOUT), admin_get_user=failing(error)
+        cognito,
+        admin_create_user=failing(TIMEOUT, cognito.admin_create_user),
+        admin_get_user=confirm,
     )
     monkeypatch.setattr(accounts, "client", wrapped)
     assert register()[0] == 500
@@ -529,6 +574,7 @@ def test_si_no_se_puede_confirmar_deja_una_alerta(cognito, monkeypatch, capsys, 
         (aws_error("TooManyRequestsException"), 429),
         (aws_error("NotAuthorizedException"), 500),
         (EndpointConnectionError(endpoint_url="https://cognito-idp"), 500),
+        (NO_CONNECTION, 500),
     ],
 )
 def test_errores_al_crear_no_intentan_borrar(cognito, monkeypatch, capsys, error, expected):
@@ -552,14 +598,22 @@ def clock(*seconds):
     return {"get_remaining_time_in_millis": lambda: next(values) * 1000}
 
 
-@pytest.mark.parametrize("seconds", [(9,), (20, 9), (25, 20, 9)])
+@pytest.mark.parametrize("seconds", [(20, 9), (25, 20, 9), (28, 25, 20, 9)])
 def test_sin_tiempo_suficiente_deshace_antes_de_seguir(cognito, seconds):
     assert register(context=clock(*seconds))[0] == 500
     assert (users(cognito), items()) == ([], [])
 
 
+def test_sin_tiempo_desde_el_inicio_no_crea_la_cuenta(cognito, monkeypatch):
+    def never(**_kwargs):
+        raise AssertionError("no debía crear la cuenta")
+
+    monkeypatch.setattr(accounts, "client", WrappedClient(cognito, admin_create_user=never))
+    assert register(context=clock(9))[0] == 500
+
+
 def test_con_tiempo_suficiente_termina(cognito):
-    assert register(context=clock(25, 20, service.RESERVE_SECONDS))[0] == 201
+    assert register(context=clock(28, 25, 20, service.RESERVE_SECONDS))[0] == 201
 
 
 def test_no_reintenta_el_rollback_sin_tiempo(cognito, monkeypatch, capsys):
@@ -570,9 +624,24 @@ def test_no_reintenta_el_rollback_sin_tiempo(cognito, monkeypatch, capsys):
         raise TIMEOUT
 
     monkeypatch.setattr(accounts, "client", WrappedClient(cognito, admin_delete_user=fail))
-    assert register(context=clock(9, 3))[0] == 500
+    assert register(context=clock(20, 9, 3))[0] == 500
     assert len(attempts) == 1
     assert "ROLLBACK_FAILED" in capsys.readouterr().out
+
+
+def test_un_user_pool_mal_configurado_no_filtra_el_correo(cognito, monkeypatch, capsys, no_sleep):
+    """Sin correo como usuario, Cognito devolvería el propio correo como nombre de usuario."""
+    wrapped = WrappedClient(
+        cognito,
+        admin_create_user=lambda **_kwargs: {"User": {"Username": EMAIL}},
+        admin_set_user_password=failing(TIMEOUT),
+        admin_delete_user=failing(TIMEOUT),
+    )
+    monkeypatch.setattr(accounts, "client", wrapped)
+    assert register()[0] == 500
+    output = capsys.readouterr().out
+    assert "ROLLBACK_FAILED" in output
+    assert EMAIL not in output
 
 
 # --- Configuración y logs ---

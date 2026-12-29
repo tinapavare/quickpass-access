@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable
 
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import ClientError
 
 from lambdas.qp_orgs import cognito
 from shared import config, dynamo, log
@@ -25,6 +25,7 @@ def create_account(request: Request, *, email: str, password: str, group: str, i
     El rollback solo alcanza a la cuenta que creó esta llamada: si `create_user` falla porque el
     correo ya existía, no hay nada que deshacer y la cuenta anterior no se toca.
     """
+    _require_time(request)
     try:
         username = cognito.create_user(email, item["org_id"], item["operator_id"])
     except cognito.UnconfirmedUserError:
@@ -38,14 +39,20 @@ def create_account(request: Request, *, email: str, password: str, group: str, i
     ]
     try:
         for step in steps:
-            if request.remaining_seconds() < RESERVE_SECONDS:
-                raise AccountError("Sin tiempo suficiente para continuar y poder deshacer")
+            _require_time(request)
             step()
     except Exception as error:
         if not _rollback(request, username):
-            _log_failure(request, "ROLLBACK_FAILED", item, user_sub=username)
+            # Con el User Pool correcto es un UUID; nunca se registra si fuera un correo.
+            user_sub = None if "@" in username else username
+            _log_failure(request, "ROLLBACK_FAILED", item, user_sub=user_sub)
             raise AccountError("La cuenta quedó incompleta") from error
         raise
+
+
+def _require_time(request: Request) -> None:
+    if request.remaining_seconds() < RESERVE_SECONDS:
+        raise AccountError("Sin tiempo suficiente para continuar y poder deshacer")
 
 
 def _save(item: dict) -> None:
@@ -71,7 +78,7 @@ def _rollback(request: Request, username: str) -> bool:
         try:
             cognito.delete_user(username)
             return True
-        except (ClientError, BotoCoreError):
+        except Exception:  # noqa: S112, BLE001 - todo fallo se reintenta y termina en alarma
             continue
     return False
 

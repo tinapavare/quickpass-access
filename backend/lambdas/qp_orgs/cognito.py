@@ -2,7 +2,7 @@
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError, HTTPClientError
+from botocore.exceptions import ClientError, HTTPClientError, SSLError
 
 from shared import config, dynamo
 from shared.errors import ApiError
@@ -57,18 +57,22 @@ def create_user(email: str, org_id: str, operator_id: str) -> str:
             MessageAction="SUPPRESS",
             UserAttributes=[{"Name": k, "Value": v} for k, v in attributes.items()],
         )
-    except HTTPClientError as error:
+    except (HTTPClientError, SSLError) as error:
         return _confirm_created(email, operator_id, error)
     except ClientError as error:
         code = dynamo.error_code(error)
         if code == "UsernameExistsException":
             raise _already_registered(email) from error
-        if code == "InternalErrorException":
+        # Un 502, 503 o 504 del borde de AWS no trae código de Cognito, solo el estado HTTP.
+        status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
+        if code == "InternalErrorException" or status >= 500:
             return _confirm_created(email, operator_id, error)
         raise _translate(
             error, {"InvalidParameterException": "Ingresa un correo electrónico válido."}
         ) from error
-    return response["User"]["Username"]
+    username = response.get("User", {}).get("Username")
+    # Si la respuesta llega cortada, botocore no falla: la entrega sin los datos del usuario.
+    return username or _confirm_created(email, operator_id, UnconfirmedUserError())
 
 
 def _confirm_created(email: str, operator_id: str, cause: Exception) -> str:
@@ -78,17 +82,17 @@ def _confirm_created(email: str, operator_id: str, cause: Exception) -> str:
     """
     try:
         user = client.admin_get_user(UserPoolId=config.USER_POOL_ID, Username=email)
-    except ClientError as error:
-        if dynamo.error_code(error) == "UserNotFoundException":
+        attributes = {a["Name"]: a["Value"] for a in user["UserAttributes"]}
+        username = user["Username"]
+    except Exception as error:
+        if isinstance(error, ClientError) and dynamo.error_code(error) == "UserNotFoundException":
             raise cause from None
-        raise UnconfirmedUserError from error
-    except HTTPClientError as error:
+        # Cualquier otro fallo impide saber si quedó una cuenta a medias.
         raise UnconfirmedUserError from error
 
-    attributes = {a["Name"]: a["Value"] for a in user["UserAttributes"]}
     if attributes.get("custom:operator_id") != operator_id:
         raise _already_registered(email) from cause
-    return user["Username"]
+    return username
 
 
 def set_password(username: str, password: str) -> None:
