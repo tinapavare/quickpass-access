@@ -20,7 +20,7 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 
 | Fase | Estado |
 | :--- | :--- |
-| 1. Interfaz gráfica v2.8 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
+| 1. Interfaz gráfica v2.9 (auditoría + pantallas + operadores opcionales + parche pre-backend + responsive 320–1366 px) | Completa en modo maqueta |
 | 2. Contrato API (`docs/openapi.yaml`) | v2.3.1 definida (14 operaciones, 11 rutas, 7 Lambdas) |
 | 3. Backend (7 Lambdas Python 3.12 + DynamoDB + `pytest`/`moto`) | Completo: 7 Lambdas y 14 operaciones probadas con AWS simulado; falta desplegarlo |
 | 4. Terraform, CloudWatch, CI/CD GitHub Actions y conexión AWS | Pendiente |
