@@ -1,4 +1,4 @@
-# QuickPass Access (v2.3 — Multi-Tenant SaaS)
+# QuickPass Access (v2.3.1 — Multi-Tenant SaaS)
 
 **Powered by Ziruma Cloud Consulting · Grupo 5**
 
@@ -29,13 +29,27 @@ Plataforma **100% Serverless en AWS (USD 0 en reposo y centavos por evento)** pa
 
 ---
 
+## Arquitectura Serverless AWS (v2.3.1)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/arquitectura-quickpass-v2.3-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/arquitectura-quickpass-v2.3.png">
+  <img alt="Arquitectura Serverless AWS Multi-Tenant de QuickPass Access v2.3.1" src="docs/arquitectura-quickpass-v2.3.png">
+</picture>
+
+*Editable en Draw.io: [`docs/arquitectura-quickpass-v2.3.drawio`](docs/arquitectura-quickpass-v2.3.drawio).*
+
+---
+
 ## Estructura del repositorio
 
 ```text
 quickpass-access/
 ├── docs/
-│   ├── openapi.yaml                 # Contrato oficial REST OpenAPI 3.0.3 (v2.3.1)
-│   └── arquitectura-quickpass-v2.2.jpeg # Diagrama de arquitectura AWS Serverless Multi-Tenant
+│   ├── openapi.yaml                        # Contrato oficial REST OpenAPI 3.0.3 (v2.3.1)
+│   ├── arquitectura-quickpass-v2.3.drawio  # Diagrama editable nativo en Draw.io (íconos AWS4)
+│   ├── arquitectura-quickpass-v2.3.png     # Diagrama oficial v2.3.1 (tema claro / SDD)
+│   └── arquitectura-quickpass-v2.3-dark.jpg # Diagrama oficial v2.3.1 (tema oscuro / GitHub)
 ├── frontend/
 │   ├── assets/                      # Íconos optimizados (icon-*.png), logo del informe y originales
 │   ├── css/tokens.css               # Sistema de diseño (--qp-*) WCAG 2.1 AA/AAA
@@ -124,9 +138,9 @@ node backend/tests/golden/generate.mjs
 
 ---
 
-## Operación en Fase 1 / MVP: Revocar un operador en puerta
+## Operación en MVP: Revocar un operador en puerta
 
-La desactivación de operadores desde la interfaz gráfica está planificada para la **Fase 2**. Mientras tanto, si necesitas revocar el acceso de un operador en producción AWS, ejecuta:
+La desactivación de operadores desde la interfaz gráfica está planificada para la siguiente iteración (post-MVP). Mientras tanto, si necesitas revocar el acceso de un operador en producción AWS, ejecuta:
 
 ```bash
 aws cognito-idp admin-disable-user \
