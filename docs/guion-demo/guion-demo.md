@@ -80,6 +80,8 @@ De esta manera, QuickPass Access facilita la validación de los pases y permite 
 
 "Como hemos observado, QuickPass Access integra en una sola solución la consulta de pases, la administración de eventos, el registro de asistentes y el control de acceso.
 
+A nivel de arquitectura, la plataforma opera bajo un modelo serverless y multi-tenant en AWS con costo $0 en reposo, aislando estrictamente los datos de cada organización y validando los códigos QR de forma atómica en menos de 200 milisegundos para impedir su reutilización. Además, aplica Habeas Data desde el diseño: exige consentimiento explícito en el registro y garantiza que el operador en puerta nunca tenga acceso a correos ni documentos personales.
+
 La plataforma busca reducir los procesos manuales, facilitar la gestión de información y mejorar la experiencia tanto de los organizadores como de los asistentes.
 
 Muchas gracias."
@@ -110,7 +112,7 @@ En caso de que falle la conexión o el entorno desplegado no esté disponible, s
 
 5. Si la cámara no funciona, mostrar la alternativa de validación manual del código.
 
-6. Si alguna pantalla no carga o falla la demostración interactiva, utilizar las capturas guardadas en `docs/capturas/` y explicar el flujo correspondiente.
+6. Si alguna pantalla no carga o falla la demostración interactiva, utilizar las capturas guardadas en `docs/guia-usuario/capturas/` y explicar el flujo correspondiente.
 
 **Consideración:** la maqueta local utiliza datos almacenados en el navegador. La sincronización entre dispositivos requiere el backend desplegado y conectado.
 
